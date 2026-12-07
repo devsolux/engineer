@@ -7,7 +7,7 @@
   "homepage": "https://github.com/devsolux/engineer",
   "repository": "https://github.com/devsolux/engineer",
   "license": "MIT",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "logo": "./skills/engineer/assets/logo.svg",
   "skills": "./skills/"
 }

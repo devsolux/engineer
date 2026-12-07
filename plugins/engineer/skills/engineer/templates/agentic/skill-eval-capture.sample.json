@@ -4,7 +4,7 @@
   "run_id": "engineer-routing-smoke-001",
   "job": {
     "path": "templates/agentic/skill-eval-job.sample.json",
-    "sha256": "c4e4fd201b61579fe6bf4d2a35c52a452948becf0248c6e7ca0717ff86929227"
+    "sha256": "f415a332879a39fa3a05aa9f2acccea1d1a9f089580d32749c45c968bd4dad78"
   },
   "host": "codex",
   "model": "default",
@@ -24,8 +24,8 @@
     "reason": "Illustrative host binding used only to validate manifest structure."
   },
   "skill_binding": {
-    "sha256": "371b4b51e7e3f9cfba615c95f5e4c292e3e00b984ecf17575ef56a19a645d7f4",
-    "version": "1.4.0",
+    "sha256": "159d351fbb0f26757ec31f0e93f142f527818468ce4aea896f20e46ca33dbbce",
+    "version": "1.4.1",
     "expectations_excluded": true,
     "runtime_supplied": true,
     "activation_mode": "explicit",

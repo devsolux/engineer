@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
-## Unreleased
+## 1.4.1 — 2026-12-07
 
 - Add a native Antigravity CLI manifest that discovers the shared Engineer skill.
   Keep the canonical skill body within Antigravity's load limit by moving detailed

@@ -1,6 +1,6 @@
 # Engineer
 
-**Version 1.4.0 · Repository `devsolux/engineer` · Plugin `engineer` · Marketplace `devsolux-engineer`**
+**Version 1.4.1 · Repository `devsolux/engineer` · Plugin `engineer` · Marketplace `devsolux-engineer`**
 
 A reusable full-stack engineering skill: inspect the existing project, select a
 focused workflow, make the smallest coherent change, and verify the result.
@@ -96,7 +96,7 @@ Build the local tarball from a checkout containing the adapter.
 
 ~~~bash
 make package
-printf '%s\n' "$PWD/dist/devsolux-engineer-1.4.0.tgz"
+printf '%s\n' "$PWD/dist/devsolux-engineer-1.4.1.tgz"
 ~~~
 
 In Desktop, open **Plugins → Add plugin**, enter the printed absolute tarball

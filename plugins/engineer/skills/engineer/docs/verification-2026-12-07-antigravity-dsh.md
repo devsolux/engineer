@@ -72,3 +72,13 @@ does not depend on Git symlink support.
 
 Local checks used Python 3.11.18, PyYAML 6.0.4, and Node 24.23.0. Existing
 research verification dates retain their original scope.
+
+## 1.4.1 release checks
+
+On 2026-12-07, `make release-check JOBS=6 TEST_TIMEOUT=600` passed 220
+static scenarios and 56 offline suites with Python 3.13.18, PyYAML 6.0.4,
+Node 24.23.0, and TypeScript 7.0.2. The 1.4.1 portable and Antigravity manifests
+passed the same schemas. Claude Code again passed strict validation at both
+roots, and Antigravity CLI found one skill with the two expected warnings.
+The [same-day reference review report](verification-2026-12-07-multi-host.md#reference-review-cadence)
+lists the 36 past-due modules. The release check did not refresh those reviews.
