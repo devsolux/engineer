@@ -11,7 +11,8 @@ import xml.etree.ElementTree as ET
 try:
     import yaml
 except ImportError:
-    print("FAIL PyYAML 6.0.3 is required for source validation; use make setup", file=sys.stderr)
+    print("FAIL source validation requires the PyYAML version pinned in requirements-dev.txt; use make setup",
+          file=sys.stderr)
     raise SystemExit(1)
 
 class UniqueLoader(yaml.SafeLoader):
@@ -30,6 +31,79 @@ def unique_mapping(loader, node, deep=False):
 UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
 
 ROOT = Path(__file__).resolve().parent.parent
+PLUGIN_ROOT = 'plugins/engineer'
+SKILLS_DIR = PLUGIN_ROOT + '/skills'
+CATALOGS = ('.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json',
+            '.cursor-plugin/marketplace.json')
+
+
+def check_marketplaces(root: Path, identity: dict) -> None:
+    if (root / 'plugin.json').exists():
+        raise ValueError('plugin.json belongs only in the generated plugin root')
+    destination = './' + PLUGIN_ROOT
+    for path in CATALOGS:
+        catalog = json.loads((root / path).read_text(encoding='utf-8'))
+        plugins = catalog.get('plugins')
+        if catalog.get('name') != 'devsolux-engineer' or not isinstance(plugins, list) or len(plugins) != 1:
+            raise ValueError(f'{path}: expected one entry in devsolux-engineer')
+        entry = plugins[0]
+        for field in ('name', 'description'):
+            if entry.get(field) != identity[field]:
+                raise ValueError(f'{path}: plugin {field} differs from packaging/plugin.json')
+        source = entry.get('source')
+        if path == '.agents/plugins/marketplace.json':
+            if source != {'source': 'local', 'path': destination}:
+                raise ValueError(f'{path}: expected a local source at {destination}')
+            source = source['path']
+            if entry.get('policy') != {'installation': 'AVAILABLE', 'authentication': 'ON_INSTALL'}:
+                raise ValueError(f'{path}: unexpected Codex marketplace policy')
+            if entry.get('category') != 'Productivity' or not catalog.get('interface', {}).get('displayName'):
+                raise ValueError(f'{path}: missing Codex marketplace presentation')
+        elif catalog.get('owner') != identity['author']:
+            raise ValueError(f'{path}: marketplace owner differs from the plugin author')
+        if source != destination or (root / source).resolve() != root.resolve() / PLUGIN_ROOT:
+            raise ValueError(f'{path}: source must resolve to {destination}')
+
+
+def check_workspace_pointers(root: Path, skill_name: str) -> None:
+    settings_path = '.vscode/settings.json'
+    settings = json.loads((root / settings_path).read_text(encoding='utf-8'))
+    locations = settings.get('chat.agentSkillsLocations')
+    if (set(settings) != {'chat.agentSkillsLocations'} or not isinstance(locations, dict)
+            or set(locations) != {SKILLS_DIR} or locations[SKILLS_DIR] is not True):
+        raise ValueError(f'{settings_path}: expected only the shared skill location')
+    if (root / '.git').exists():
+        tracked = subprocess.run(['git', 'ls-files', '-z', '--', '.vscode/'], cwd=root,
+                                 capture_output=True, text=True, check=True).stdout.split('\0')
+        if set(tracked) - {'', settings_path}:
+            raise ValueError('.vscode/settings.json must be the only tracked VS Code file')
+
+    skills = sorted((root / SKILLS_DIR).glob('*/SKILL.md'))
+    if {path.parent.name for path in skills} != {skill_name}:
+        raise ValueError(f'{SKILLS_DIR}: expected the shared {skill_name} skill')
+    targets = {path.relative_to(root).as_posix() for path in skills}
+    for directory, limit in (('rules', 20), ('workflows', 15)):
+        base = root / '.windsurf' / directory
+        files = sorted(base.glob('*.md'))
+        if {path.stem for path in files} != {skill_name}:
+            raise ValueError(f'.windsurf/{directory}: expected one {skill_name}.md')
+        for path in files:
+            rel = path.relative_to(root)
+            body = path.read_text(encoding='utf-8')
+            if len(body.splitlines()) > limit:
+                raise ValueError(f'{rel}: exceeds {limit} lines')
+            parts = re.match(r'---\n(.*?)\n---\n(.*)', body, re.S)
+            if not parts:
+                raise ValueError(f'{rel}: missing frontmatter')
+            frontmatter = yaml.load(parts[1], Loader=UniqueLoader)
+            description = frontmatter.get('description') if isinstance(frontmatter, dict) else None
+            if not isinstance(description, str) or not description.strip():
+                raise ValueError(f'{rel}: missing description')
+            if directory == 'rules' and frontmatter.get('trigger') != 'model_decision':
+                raise ValueError(f'{rel}: trigger must be model_decision')
+            references = set(re.findall(r'`([^`\n]*SKILL\.md)`', parts[2]))
+            if references != targets:
+                raise ValueError(f'{rel}: must point to the shared SKILL.md')
 
 
 def main() -> int:
@@ -71,23 +145,20 @@ def main() -> int:
             if not resolved.exists():
                 errors.append(f'{rel}: broken local link: {target}')
     try:
-        claude = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
-        codex = json.loads((ROOT / '.agents/plugins/marketplace.json').read_text())
-        for host, value in (('Claude', claude), ('Codex', codex)):
-            if value.get('name') != 'devsolux-engineer' or len(value.get('plugins', [])) != 1:
-                errors.append(host + ': incorrect marketplace identity')
-            if value['plugins'][0]['name'] != 'engineer':
-                errors.append(host + ': incorrect plugin identity')
-        if claude['plugins'][0]['source'] != './plugins/engineer':
-            errors.append('Claude: incorrect source path')
-        if codex['plugins'][0]['source'] != {'source': 'local', 'path': './plugins/engineer'}:
-            errors.append('Codex: incorrect source path')
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
-        errors.append('marketplace manifests: ' + str(exc))
+        identity = json.loads((ROOT / 'packaging/plugin.json').read_text(encoding='utf-8'))
+        skill = yaml.load((ROOT / 'SKILL.md').read_text(encoding='utf-8').split('---', 2)[1],
+                          Loader=UniqueLoader)
+        if any(identity[key] != skill[key] for key in ('name', 'license')):
+            raise ValueError('plugin name and license must match SKILL.md')
+        check_marketplaces(ROOT, identity)
+        check_workspace_pointers(ROOT, skill['name'])
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError,
+            subprocess.CalledProcessError, yaml.YAMLError) as exc:
+        errors.append('plugin layout: ' + str(exc))
     if errors:
         print('\n'.join('FAIL ' + error for error in errors))
         return 1
-    print(f'PASS syntax/structure: {count} files; local links and marketplace identity')
+    print(f'PASS syntax/structure: {count} files; local links, marketplace identity, and workspace pointers')
     return 0
 
 

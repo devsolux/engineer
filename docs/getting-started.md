@@ -6,7 +6,7 @@ Repository: `devsolux/engineer` (public). Plugin: `engineer`. Marketplace:
 `devsolux-engineer`. The install identifier is `engineer@devsolux-engineer`
 (`plugin@marketplace`); it is not the GitHub `owner/repository` pair.
 
-The repository root carries both marketplace catalogs and the generated
+The repository root carries the marketplace catalogs and the generated
 `plugins/engineer/` directory, so a Git marketplace install needs no build step.
 
 ## Claude Code

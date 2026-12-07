@@ -1,0 +1,13 @@
+{
+  "name": "engineer",
+  "description": "Full-stack engineering workflows, reference modules, and deterministic verification tools.",
+  "author": {
+    "name": "devsolux"
+  },
+  "homepage": "https://github.com/devsolux/engineer",
+  "repository": "https://github.com/devsolux/engineer",
+  "license": "MIT",
+  "version": "1.4.0",
+  "logo": "./skills/engineer/assets/logo.svg",
+  "skills": "./skills/"
+}

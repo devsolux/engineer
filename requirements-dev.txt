@@ -1,2 +1,2 @@
 # Repository fixture dependency; installers use only the Python standard library.
-PyYAML==6.0.3
+PyYAML==6.0.4

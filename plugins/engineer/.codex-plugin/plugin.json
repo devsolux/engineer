@@ -14,11 +14,17 @@
     "testing",
     "skills"
   ],
-  "version": "1.3.1",
+  "version": "1.4.0",
   "skills": "./skills/",
   "interface": {
     "displayName": "Engineer",
-    "shortDescription": "Full-stack engineering workflows and verification tools",
-    "longDescription": "Full-stack engineering workflows, reference modules, and deterministic verification tools."
+    "shortDescription": "Full-stack engineering tools",
+    "longDescription": "Full-stack engineering workflows, reference modules, and deterministic verification tools.",
+    "developerName": "devsolux",
+    "category": "Productivity",
+    "websiteURL": "https://github.com/devsolux/engineer",
+    "brandColor": "#111827",
+    "composerIcon": "./skills/engineer/assets/logo.svg",
+    "logo": "./skills/engineer/assets/logo.svg"
   }
 }

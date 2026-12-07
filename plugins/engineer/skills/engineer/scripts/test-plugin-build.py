@@ -4,6 +4,7 @@ from pathlib import Path
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('plugin_build', ROOT / 'scripts/build-plugin.py')
 BUILD = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(BUILD)
+CHECK = runpy.run_path(str(ROOT / 'scripts/check-source.py'))
 
 
 class PluginBuildTests(unittest.TestCase):
@@ -23,7 +25,8 @@ class PluginBuildTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'source with spaces'
         self.root.mkdir()
-        for entry in (*BUILD.INCLUDE, 'packaging', 'Makefile', '.claude-plugin', '.agents'):
+        for entry in (*BUILD.INCLUDE, 'packaging', 'Makefile', '.claude-plugin', '.agents',
+                      '.cursor-plugin', '.vscode', '.windsurf'):
             src, dst = ROOT / entry, self.root / entry
             if src.is_dir():
                 shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
@@ -32,12 +35,21 @@ class PluginBuildTests(unittest.TestCase):
 
     def test_identity_discovery_and_relocation(self):
         target = BUILD.build(self.root)
-        for rel in ('plugin.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json'):
+        identity = json.loads((self.root / 'packaging/plugin.json').read_text())
+        del identity['$schema']
+        identity['version'] = BUILD.version(self.root)
+        for rel in BUILD.MANIFEST_PATHS:
             meta = json.loads((target / rel).read_text())
-            self.assertEqual(meta['name'], 'engineer')
-            self.assertEqual(meta['version'], BUILD.version(self.root))
+            for key, value in identity.items():
+                with self.subTest(manifest=rel, key=key):
+                    if key == 'keywords' and rel == '.cursor-plugin/plugin.json':
+                        self.assertNotIn(key, meta)
+                    else:
+                        self.assertEqual(meta[key], value)
         portable = json.loads((target / 'plugin.json').read_text())
-        self.assertNotIn('skills', portable)
+        codex = json.loads((target / '.codex-plugin/plugin.json').read_text())
+        self.assertEqual(codex['interface'], portable['extensions']['com.openai']['interface'])
+        self.assertEqual((target / 'plugin.json').read_bytes(), (target / '.plugin/plugin.json').read_bytes())
         self.assertTrue((target / 'skills/engineer/SKILL.md').is_file())
         wrapper = (target / 'commands/audit.md').read_text()
         self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/engineer/commands/engineer-audit.md', wrapper)
@@ -45,13 +57,121 @@ class PluginBuildTests(unittest.TestCase):
         self.assertEqual(len(list((target / 'commands').glob('*.md'))),
                          len(list((ROOT / 'commands').glob('engineer-*.md'))))
         self.assertFalse((target / 'mcp.json').exists())
-        for catalog in ('.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json'):
-            self.assertEqual(json.loads((self.root / catalog).read_text())['name'], 'devsolux-engineer')
+        CHECK['check_marketplaces'](self.root, identity)
+        CHECK['check_workspace_pointers'](self.root, identity['name'])
         renamed = self.root.with_name('relocated source')
         self.root.rename(renamed)
         BUILD.build(renamed, check=True)
         result = subprocess.run(['bash', str(renamed / 'plugins/engineer/skills/engineer/scripts/engineer-scan.sh'), '--help'], capture_output=True)
         self.assertEqual(result.returncode, 0)
+
+    def test_manifest_identity_drift_is_rejected(self):
+        target = BUILD.build(self.root)
+        for rel in BUILD.MANIFEST_PATHS:
+            path = target / rel
+            original = path.read_bytes()
+            for field in ('name', 'version', 'description', 'license', 'author'):
+                with self.subTest(manifest=rel, field=field):
+                    meta = json.loads(original)
+                    meta[field] = 'drift'
+                    path.write_bytes(BUILD.encoded(meta))
+                    with self.assertRaisesRegex(ValueError, 'bundle drift'):
+                        BUILD.build(self.root, check=True)
+            path.write_bytes(original)
+
+    def test_invalid_manifest_fields_are_rejected(self):
+        target = BUILD.build(self.root)
+        mutations = (
+            ('.plugin/plugin.json', None, 'byte for byte'),
+            ('plugin.json', {'displayName': 'Engineer'}, 'unsupported portable manifest fields'),
+            ('.cursor-plugin/plugin.json', {'logo': '/logo.svg'}, 'invalid logo path'),
+            ('.cursor-plugin/plugin.json', {'logo': './skills/missing.svg'}, 'unbundled logo path'),
+            ('.codex-plugin/plugin.json', {'skills': '../skills/'}, 'invalid skills path'),
+            ('.codex-plugin/plugin.json', {'skills': './commands/'}, 'unbundled skills path'),
+            ('.codex-plugin/plugin.json', {'interface': {'composerIcon': '../logo.svg'}}, 'invalid composerIcon path'),
+            ('.claude-plugin/plugin.json', {'agents': ['./agents/missing.md']}, 'unbundled agents path'),
+            ('.claude-plugin/plugin.json', {'icon': './bad.svg'}, 'unbundled icon path'),
+            ('.claude-plugin/plugin.json', {'hooks': {}}, 'must not declare hooks'),
+            ('.cursor-plugin/plugin.json', {'mcpServers': {}}, 'must not declare mcpServers'),
+        )
+        for rel, fields, error in mutations:
+            with self.subTest(manifest=rel, changes=fields):
+                path = target / rel
+                original = path.read_bytes()
+                if fields is None:
+                    path.write_bytes(original + b'\n')
+                else:
+                    path.write_bytes(BUILD.encoded({**json.loads(original), **fields}))
+                with self.assertRaisesRegex(ValueError, error):
+                    BUILD.validate_manifests(BUILD.actual_files(target))
+                path.write_bytes(original)
+        (target / 'mcp.json').write_text('{}\n')
+        with self.assertRaisesRegex(ValueError, 'unexpected plugin activation files: mcp.json'):
+            BUILD.validate_manifests(BUILD.actual_files(target))
+
+    def test_marketplace_drift_is_rejected(self):
+        identity = json.loads((self.root / 'packaging/plugin.json').read_text())
+        for rel in CHECK['CATALOGS']:
+            path = self.root / rel
+            original = path.read_bytes()
+            for field, value in (('name', 'other'), ('description', 'other'), ('source', './')):
+                with self.subTest(catalog=rel, field=field):
+                    catalog = json.loads(original)
+                    catalog['plugins'][0][field] = value
+                    path.write_bytes(BUILD.encoded(catalog))
+                    with self.assertRaisesRegex(ValueError, field):
+                        CHECK['check_marketplaces'](self.root, identity)
+            for extra in ({'name': 'other'}, {'plugins': []}, {'plugins': [{}, {}]}):
+                with self.subTest(catalog=rel, changes=extra):
+                    path.write_bytes(BUILD.encoded({**json.loads(original), **extra}))
+                    with self.assertRaisesRegex(ValueError, 'expected one entry in devsolux-engineer'):
+                        CHECK['check_marketplaces'](self.root, identity)
+            path.write_bytes(original)
+        (self.root / 'plugin.json').write_text('{}\n')
+        with self.assertRaisesRegex(ValueError, 'only in the generated plugin root'):
+            CHECK['check_marketplaces'](self.root, identity)
+
+    def test_workspace_pointer_drift_is_rejected(self):
+        BUILD.build(self.root)
+        check = CHECK['check_workspace_pointers']
+        settings = self.root / '.vscode/settings.json'
+        original = settings.read_bytes()
+        settings.write_text('{"chat.agentSkillsLocations": {"plugins/engineer/skills": true}, "extra": true}\n')
+        with self.assertRaisesRegex(ValueError, 'only the shared skill location'):
+            check(self.root, 'engineer')
+        settings.write_bytes(original)
+        rule = self.root / '.windsurf/rules/engineer.md'
+        workflow = self.root / '.windsurf/workflows/engineer.md'
+        for path, transform, error in (
+            (rule, lambda text: text.replace('model_decision', 'always_on'), 'trigger must be model_decision'),
+            (rule, lambda text: text + '\n' * 21, 'exceeds 20 lines'),
+            (workflow, lambda text: text + '\n' * 16, 'exceeds 15 lines'),
+            (workflow, lambda text: text.replace('skills/engineer', 'skills/missing'), 'shared SKILL.md'),
+        ):
+            with self.subTest(file=path, error=error):
+                original = path.read_text()
+                path.write_text(transform(original))
+                with self.assertRaisesRegex(ValueError, error):
+                    check(self.root, 'engineer')
+                path.write_text(original)
+        extra_workflow = workflow.with_name('additional.md')
+        extra_workflow.write_bytes(workflow.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'expected one engineer.md'):
+            check(self.root, 'engineer')
+        extra_workflow.unlink()
+        workflow.unlink()
+        with self.assertRaisesRegex(ValueError, 'expected one engineer.md'):
+            check(self.root, 'engineer')
+
+    def test_other_tracked_vscode_files_are_rejected(self):
+        BUILD.build(self.root)
+        extra = self.root / '.vscode/mcp.json'
+        extra.write_text('{}\n')
+        subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=self.root, check=True)
+        CHECK['check_workspace_pointers'](self.root, 'engineer')
+        subprocess.run(['git', 'add', '-f', '.vscode/mcp.json'], cwd=self.root, check=True)
+        with self.assertRaisesRegex(ValueError, 'only tracked VS Code file'):
+            CHECK['check_workspace_pointers'](self.root, 'engineer')
 
     def test_reproducible_archive_and_exclusions(self):
         (self.root / 'templates/.env').write_text('PRIVATE_FIXTURE_ONLY=not-a-real-secret\n')
@@ -62,7 +182,10 @@ class PluginBuildTests(unittest.TestCase):
         with zipfile.ZipFile(BUILD.package(self.root, target)) as archive:
             names = archive.namelist()
             self.assertEqual(names, sorted(names))
-            self.assertIn('plugin.json', names)
+            self.assertTrue(set(BUILD.MANIFEST_PATHS).issubset(names))
+            self.assertEqual(archive.read('plugin.json'), archive.read('.plugin/plugin.json'))
+            for catalog in CHECK['CATALOGS']:
+                self.assertNotIn(catalog, names)
             self.assertIn('skills/engineer/SKILL.md', names)
             self.assertFalse(any('.env' in Path(n).parts or '__pycache__' in n or n.startswith(('research/', 'evals/')) for n in names))
             self.assertEqual(archive.getinfo('skills/engineer/scripts/engineer-scan.sh').external_attr >> 16 & 0o777, 0o755)

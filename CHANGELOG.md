@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
+## 1.4.0 — 2026-12-07
+
+- Generate the portable and Copilot CLI manifests from identical bytes alongside
+  the Claude, Codex, and Cursor manifests. All three catalogs point to the same
+  plugin and use its description.
+- Add VS Code and Windsurf workspace pointers to the bundled Engineer skill,
+  with offline checks for catalog drift, manifest paths, and host activation.
+- Update the fixture dependency to PyYAML 6.0.4 and pin GitHub Actions to
+  setup-python v7.1.0 and setup-node v7.2.0. Keep TypeScript 5.8.3 as the
+  compatibility baseline alongside 7.0.2.
+
 ## 1.3.1 — 2026-11-05
 
 ### Fixed

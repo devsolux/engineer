@@ -5,7 +5,7 @@
 | Component | Requirement / target | Verified 2026-10-11 |
 |---|---|---|
 | Python | 3.10+ for maintainer targets; CI runs 3.10 and 3.13 | 3.11.17 locally (macOS); installers also import under the stock macOS 3.9.6 |
-| PyYAML | Exactly 6.0.3 (`requirements-dev.txt`) | 6.0.3 |
+| PyYAML | Exactly 6.0.4 (`requirements-dev.txt`) | 6.0.3 |
 | Shell / Make | Bash and GNU Make | Bash 3.2.57 and GNU Make 3.81 (macOS system tools); Linux runs in CI |
 | JavaScript fixtures | Node 24 LTS target | Node 24.21.0 |
 | TypeScript fixtures | 5.8.3 baseline; 7.0.2 current target in CI | 5.8.3 locally; 7.0.2 is CI-only |
@@ -32,8 +32,9 @@ Claude discovers `.claude-plugin/plugin.json` in the generated plugin and loads
 `skills/engineer/SKILL.md`. Its plugin-namespaced commands (`/engineer:<workflow>`)
 are thin wrappers; Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in their bodies.
 Codex reads `.codex-plugin/plugin.json` and registers the skill as `engineer:engineer`.
-The portable root `plugin.json` follows Agent Plugins 1.0. All three manifests are
-generated from `packaging/plugin.json` and the single `SKILL.md` version.
+The portable root `plugin.json` follows Agent Plugins 1.0. The portable and
+Copilot CLI manifests are byte-identical. The Claude, Codex, and Cursor manifests
+use the same identity from `packaging/plugin.json` and the single `SKILL.md` version.
 
 Git marketplace catalogs resolve `./plugins/engineer` from the repository root.
 A ZIP containing only the installable plugin is not a marketplace repository and
@@ -79,4 +80,5 @@ Sources and exact review scope: [2026-10-11 ledger](docs/verification-2026-10-11
 [2026-10-22 ledger](docs/verification-2026-10-22.md),
 [2026-10-22 module ledger](docs/verification-2026-10-22-modules.md),
 [2026-10-26 Rust module ledger](docs/verification-2026-10-26-rust.md) and
-[2026-11-05 MCP tool ledger](docs/verification-2026-11-05-mcp-tools.md).
+[2026-11-05 MCP tool ledger](docs/verification-2026-11-05-mcp-tools.md), and
+[2026-12-07 packaging and toolchain ledger](docs/verification-2026-12-07-multi-host.md).

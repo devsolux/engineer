@@ -1,0 +1,7 @@
+{
+  "name": "devsolux-engineer",
+  "owner": {"name": "devsolux"},
+  "plugins": [
+    {"name": "engineer", "source": "./plugins/engineer", "description": "Full-stack engineering workflows, reference modules, and deterministic verification tools."}
+  ]
+}

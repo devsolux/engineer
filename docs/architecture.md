@@ -20,10 +20,19 @@ instructions without introducing another agent. Scripts validate inputs, artifac
 state, and bounded execution. Authorization and hard limits cannot be delegated
 to prose or model output.
 
-Packaging is a build-time transformation. Canonical source is copied into one
-`skills/engineer` bundle. Generated host manifests describe discovery; Claude
-command wrappers point into that bundle. No copied domain logic is maintained
-independently. Both marketplace catalogs select the same generated directory.
+The build copies canonical source into one `skills/engineer` directory under
+`plugins/engineer`. The generator combines identity from `packaging/plugin.json`
+with the version from the root `SKILL.md`. It writes the portable Agent Plugins
+manifest, its byte-identical Copilot CLI companion, and the Claude, Codex, and
+Cursor manifests. The Codex interface matches the portable OpenAI extension.
+
+The three marketplace catalogs select `plugins/engineer`. Claude command
+wrappers, the VS Code workspace setting, and the Windsurf rule and workflow
+point into the same skill directory. The workspace files apply when the
+repository root is open. The plugin declares no MCP servers or hooks.
+Lint checks the catalogs and workspace pointers. Build verification compares
+the committed bundle with the generator output, including manifest paths and
+activation checks.
 
 The source archive contains research and eval expectations; the installable plugin
 omits those directories. Sealed model-evaluation bundles use the existing narrower

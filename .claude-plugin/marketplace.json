@@ -3,6 +3,6 @@
   "owner": {"name": "devsolux"},
   "metadata": {"description": "Engineer workflows by devsolux"},
   "plugins": [
-    {"name": "engineer", "source": "./plugins/engineer", "description": "Full-stack engineering workflows and verification tools"}
+    {"name": "engineer", "source": "./plugins/engineer", "description": "Full-stack engineering workflows, reference modules, and deterministic verification tools."}
   ]
 }

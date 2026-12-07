@@ -5,7 +5,10 @@ Thumbs.db
 *.swp
 *~
 .idea/
-.vscode/
+**/.vscode/
+!/.vscode/
+/.vscode/*
+!/.vscode/settings.json
 
 # Secrets and local keys
 .env

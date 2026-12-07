@@ -1,6 +1,6 @@
 # Engineer
 
-**Version 1.3.1 · Repository `devsolux/engineer` · Plugin `engineer` · Marketplace `devsolux-engineer`**
+**Version 1.4.0 · Repository `devsolux/engineer` · Plugin `engineer` · Marketplace `devsolux-engineer`**
 
 A reusable full-stack engineering skill: inspect the existing project, select a
 focused workflow, make the smallest coherent change, and verify the result.
@@ -9,8 +9,8 @@ deterministic checks. There is no daemon, second model, or MCP server to deploy.
 
 ## Install
 
-The repository is its own plugin marketplace. Both hosts read the committed
-`plugins/engineer/` bundle, so installation needs no build step.
+The repository is its own plugin marketplace. Claude Code and Codex read the
+committed `plugins/engineer/` bundle, so installation needs no build step.
 
 **Claude Code**
 
@@ -45,9 +45,21 @@ Update with `claude plugin marketplace update devsolux-engineer` or
 engineer@devsolux-engineer` or `codex plugin remove engineer@devsolux-engineer`.
 See [installation and first use](docs/getting-started.md).
 
+### Other hosts
+
+The same bundle contains the portable Agent Plugins manifest, a GitHub Copilot
+CLI compatibility manifest, and a Cursor manifest. The Cursor catalog points
+to `./plugins/engineer`. These files have offline coverage. Live Copilot CLI
+loading and Cursor installation from the subdirectory are unverified.
+
+Open the repository root as the workspace to use the VS Code skill location
+or the Windsurf rule and `/engineer` workflow. Both point to the bundled skill.
+The VS Code location is a deprecated compatibility setting. VS Code and Windsurf
+discovery are unverified in a live workspace. See the [host verification ledger](docs/verification-2026-12-07-multi-host.md).
+
 ## Build and verify
 
-Requirements: Python 3.10+, Bash, GNU Make, and PyYAML 6.0.3 for the complete
+Requirements: Python 3.10+, Bash, GNU Make, and PyYAML 6.0.4 for the complete
 fixture suite. The TypeScript consumer fixtures additionally need Node.js and
 `tsc` on PATH. Build and packaging themselves use Python's standard library.
 See [compatibility](COMPAT.md) for tested toolchains.
@@ -59,7 +71,7 @@ make check         # syntax, integrity, security metadata, fixture bindings, sta
 make test          # all discovered offline shell and Python suites; no live model calls
 make build         # refresh tracked plugins/engineer from canonical source
 make verify-build  # fail on generated bundle drift
-make package       # dist/engineer-1.3.1-plugin.zip and its SHA-256
+make package       # dist/engineer-1.4.0-plugin.zip and its SHA-256
 make clean         # only .build/ and dist/; never host state, source, or .engineer/
 ```
 
@@ -90,6 +102,8 @@ packaging/plugin.json       Shared identity metadata; no independent version
 plugins/engineer/           Generated install-ready plugin; committed for Git installs
 .claude-plugin/             Claude marketplace catalog
 .agents/plugins/            Codex marketplace catalog
+.cursor-plugin/             Cursor marketplace catalog
+.vscode/ and .windsurf/      Workspace pointers to the bundled skill
 docs/                       Installation, architecture, checks, releases
 ```
 

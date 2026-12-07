@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the two host packages from one canonical skill; standard library only.
+"""Build a multi-host plugin from one canonical skill; standard library only.
 
 No network, host installation, model calls, or source/fixture rewriting. The
 checked-in generated bundle makes Git marketplace installs build-hook-free.
@@ -21,6 +21,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = '.engineer-build.json'
+SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json'
+IDENTITY_FIELDS = ('name', 'description', 'author', 'homepage', 'repository', 'license', 'keywords')
+PORTABLE_FIELDS = {'$schema', *IDENTITY_FIELDS, 'version', 'extensions'}
+MANIFEST_PATHS = ('plugin.json', '.plugin/plugin.json', '.claude-plugin/plugin.json',
+                  '.codex-plugin/plugin.json', '.cursor-plugin/plugin.json')
 INCLUDE = ('SKILL.md', 'COMPAT.md', 'LICENSE', 'SECURITY.md', 'agents', 'assets',
            'commands', 'references', 'scripts', 'templates', 'docs')
 EXCLUDE = {'__pycache__', 'node_modules', '.venv', '.git', '.engineer'}
@@ -79,34 +84,104 @@ def source_files(root: Path):
             yield rel.as_posix(), path
 
 
-def render(root: Path) -> dict[str, tuple[bytes, int]]:
-    meta = json.loads((root / 'packaging/plugin.json').read_text(encoding='utf-8'))
-    allowed = {'$schema', 'name', 'description', 'author', 'homepage', 'repository', 'license', 'keywords'}
-    if not isinstance(meta, dict) or set(meta) - allowed:
-        raise ValueError('packaging/plugin.json contains unsupported fields')
-    if meta.get('$schema') != 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json':
+def plugin_manifests(root: Path) -> dict[str, bytes]:
+    source = json.loads((root / 'packaging/plugin.json').read_text(encoding='utf-8'))
+    if not isinstance(source, dict) or set(source) != {'$schema', *IDENTITY_FIELDS}:
+        raise ValueError('packaging/plugin.json must contain only the schema identifier and shared identity; '
+                         'version belongs in SKILL.md')
+    if source['$schema'] != SCHEMA:
         raise ValueError('incorrect portable plugin schema identifier')
-    if meta.get('repository') != 'https://github.com/devsolux/engineer':
+    if source['repository'] != 'https://github.com/devsolux/engineer':
         raise ValueError('repository must be devsolux/engineer')
-    if meta.get('name') != 'engineer' or 'version' in meta:
-        raise ValueError('packaging metadata must name engineer; version belongs only in SKILL.md')
-    meta['version'] = version(root)
-    meta['extensions'] = {'com.openai': {'interface': {
+    if source['name'] != 'engineer':
+        raise ValueError('packaging metadata must name engineer')
+    identity = {field: source[field] for field in IDENTITY_FIELDS}
+    identity['version'] = version(root)
+    logo = './skills/engineer/assets/logo.svg'
+    skills = './skills/'
+    interface = {
         'displayName': 'Engineer',
-        'shortDescription': 'Full-stack engineering workflows and verification tools',
-        'longDescription': meta['description']}}}
-    claude = {k: v for k, v in meta.items()
-              if k in {'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords'}}
-    codex = {**claude, 'skills': './skills/', 'interface': meta['extensions']['com.openai']['interface']}
-    result = {'plugin.json': (encoded(meta), 0o644),
-              '.claude-plugin/plugin.json': (encoded(claude), 0o644),
-              '.codex-plugin/plugin.json': (encoded(codex), 0o644),
+        'shortDescription': 'Full-stack engineering tools',
+        'longDescription': identity['description'],
+        'developerName': identity['author']['name'],
+        'category': 'Productivity',
+        'websiteURL': identity['homepage'],
+        'brandColor': '#111827',
+        'composerIcon': logo,
+        'logo': logo,
+    }
+    portable = encoded({'$schema': source['$schema'], **identity,
+                        'extensions': {'com.openai': {'interface': interface}}})
+    return {
+        'plugin.json': portable,
+        '.plugin/plugin.json': portable,
+        '.claude-plugin/plugin.json': encoded(identity),
+        '.codex-plugin/plugin.json': encoded({**identity, 'skills': skills, 'interface': interface}),
+        '.cursor-plugin/plugin.json': encoded({
+            **{key: value for key, value in identity.items() if key != 'keywords'},
+            'logo': logo, 'skills': skills,
+        }),
+    }
+
+
+def validate_manifest_fields(fields: dict, files: set[str], manifest: str) -> None:
+    for key, value in fields.items():
+        if key in {'mcpServers', 'mcp', 'hooks'}:
+            raise ValueError(f'{manifest}: plugin must not declare {key}')
+        if key in {'skills', 'agents', 'logo', 'icon', 'composerIcon'}:
+            paths = value if isinstance(value, list) and key in {'skills', 'agents'} else [value]
+            for path in paths:
+                if not isinstance(path, str) or not path or '\\' in path:
+                    raise ValueError(f'{manifest}: invalid {key} path {path!r}')
+                relative = Path(path)
+                name = relative.as_posix()
+                if relative.is_absolute() or '..' in relative.parts or name == '.':
+                    raise ValueError(f'{manifest}: invalid {key} path {path!r}')
+                if key == 'skills':
+                    exists = name + '/engineer/SKILL.md' in files
+                elif key == 'agents':
+                    exists = name in files or any(p.startswith(name + '/') for p in files)
+                else:
+                    exists = name in files
+                if not exists:
+                    raise ValueError(f'{manifest}: unbundled {key} path {path!r}')
+        if isinstance(value, dict):
+            validate_manifest_fields(value, files, manifest)
+
+
+def validate_manifests(bundle: dict[str, tuple[bytes, int]]) -> None:
+    files = set(bundle)
+    portable = json.loads(bundle['plugin.json'][0])
+    if set(portable) - PORTABLE_FIELDS:
+        raise ValueError('plugin.json contains unsupported portable manifest fields')
+    if bundle['plugin.json'][0] != bundle['.plugin/plugin.json'][0]:
+        raise ValueError('.plugin/plugin.json must match plugin.json byte for byte')
+    interface = portable['extensions']['com.openai']['interface']
+    for key, limit in (('displayName', 30), ('shortDescription', 30),
+                       ('longDescription', 4000), ('developerName', 80)):
+        if not isinstance(interface[key], str) or not 0 < len(interface[key]) <= limit:
+            raise ValueError(f'OpenAI interface {key} must be 1–{limit} characters')
+    capabilities = interface.get('capabilities', [])
+    if (not isinstance(capabilities, list) or len(capabilities) > 20
+            or any(not isinstance(item, str) or not 0 < len(item) <= 120 for item in capabilities)):
+        raise ValueError('OpenAI interface supports at most 20 capabilities of 1–120 characters each')
+    for manifest in MANIFEST_PATHS:
+        validate_manifest_fields(json.loads(bundle[manifest][0]), files, manifest)
+    activation_files = files & {'.mcp.json', 'mcp.json', '.github/mcp.json', 'hooks.json',
+                                'hooks/hooks.json', 'com.github.copilot/hooks/hooks.json'}
+    if activation_files:
+        raise ValueError('unexpected plugin activation files: ' + ', '.join(sorted(activation_files)))
+
+
+def render(root: Path) -> dict[str, tuple[bytes, int]]:
+    result = {name: (data, 0o644) for name, data in plugin_manifests(root).items()}
+    result.update({
               'LICENSE': ((root / 'LICENSE').read_bytes(), 0o644),
               'README.md': (b'# Engineer plugin\n\nGenerated from the canonical devsolux/engineer sources.\n'
                             b'Read skills/engineer/SKILL.md; do not edit this generated tree.\n'
                             b'This package contains skills and tools, not an MCP server.\n\n'
                             b'Research notes, the eval bank, and maintainer suites (make check/test)\n'
-                            b'live only in the source repository: https://github.com/devsolux/engineer\n', 0o644)}
+                            b'live only in the source repository: https://github.com/devsolux/engineer\n', 0o644)})
     for rel, path in source_files(root):
         result['skills/engineer/' + rel] = (path.read_bytes(), 0o755 if path.stat().st_mode & 0o111 else 0o644)
     for path in sorted((root / 'commands').glob('engineer-*.md')):
@@ -120,6 +195,7 @@ def render(root: Path) -> dict[str, tuple[bytes, int]]:
                    'Follow the loaded workflow for this task, preserving repository instructions, '
                    'permission boundaries, and required approvals.\n\nTask: $ARGUMENTS\n')
         result['commands/' + verb + '.md'] = (content.encode(), 0o644)
+    validate_manifests(result)
     hashes = {name: {'sha256': hashlib.sha256(data).hexdigest(), 'mode': mode}
               for name, (data, mode) in sorted(result.items())}
     result[MARKER] = (encoded({'format': 1, 'generator': 'scripts/build-plugin.py',
