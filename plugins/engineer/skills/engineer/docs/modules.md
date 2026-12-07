@@ -47,6 +47,7 @@ verification, not the date of this package build.
 - [Coding-agent host adaptation](../references/coding-agent-hosts.md)
 - [Coding principles: standards, craft, and pragmatism](../references/coding-principles.md)
 - [Company operating-system engineering](../references/company-operating-system.md)
+- [Task routing and workflow examples](../references/task-routing.md)
 - [Compliance controls: framework-to-control mapping](../references/compliance-controls.md)
 - [Compliance & privacy: engineering checklist](../references/compliance-privacy.md)
 - [Composition contracts (engineer + partner skills)](../references/composition.md)

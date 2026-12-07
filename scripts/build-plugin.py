@@ -9,23 +9,32 @@ and mode. Unexpected files and user modifications are never deleted silently.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import sys
+import tarfile
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = '.engineer-build.json'
 SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json'
+ANTIGRAVITY_SCHEMA = 'https://antigravity.google/schemas/v1/plugin.json'
+ANTIGRAVITY_MANIFEST = '.antigravity-plugin/plugin.json'
+ANTIGRAVITY_SKILL_BODY_BYTES = 24_000
+DSH_COMPATIBILITY = '0.2.2-rc.5 || 0.2.3-alpha.4'
+DSH_PATCH = 'cordis.patch.yml'
 IDENTITY_FIELDS = ('name', 'description', 'author', 'homepage', 'repository', 'license', 'keywords')
 PORTABLE_FIELDS = {'$schema', *IDENTITY_FIELDS, 'version', 'extensions'}
+ANTIGRAVITY_FIELDS = {'$schema', *IDENTITY_FIELDS, 'version', 'displayName', 'logo'}
 MANIFEST_PATHS = ('plugin.json', '.plugin/plugin.json', '.claude-plugin/plugin.json',
-                  '.codex-plugin/plugin.json', '.cursor-plugin/plugin.json')
+                  '.codex-plugin/plugin.json', ANTIGRAVITY_MANIFEST, '.cursor-plugin/plugin.json')
 INCLUDE = ('SKILL.md', 'COMPAT.md', 'LICENSE', 'SECURITY.md', 'agents', 'assets',
            'commands', 'references', 'scripts', 'templates', 'docs')
 EXCLUDE = {'__pycache__', 'node_modules', '.venv', '.git', '.engineer'}
@@ -117,6 +126,10 @@ def plugin_manifests(root: Path) -> dict[str, bytes]:
         '.plugin/plugin.json': portable,
         '.claude-plugin/plugin.json': encoded(identity),
         '.codex-plugin/plugin.json': encoded({**identity, 'skills': skills, 'interface': interface}),
+        ANTIGRAVITY_MANIFEST: encoded({
+            '$schema': ANTIGRAVITY_SCHEMA, **identity,
+            'displayName': interface['displayName'], 'logo': logo,
+        }),
         '.cursor-plugin/plugin.json': encoded({
             **{key: value for key, value in identity.items() if key != 'keywords'},
             'logo': logo, 'skills': skills,
@@ -156,6 +169,19 @@ def validate_manifests(bundle: dict[str, tuple[bytes, int]]) -> None:
         raise ValueError('plugin.json contains unsupported portable manifest fields')
     if bundle['plugin.json'][0] != bundle['.plugin/plugin.json'][0]:
         raise ValueError('.plugin/plugin.json must match plugin.json byte for byte')
+    antigravity = json.loads(bundle[ANTIGRAVITY_MANIFEST][0])
+    if set(antigravity) != ANTIGRAVITY_FIELDS or antigravity['$schema'] != ANTIGRAVITY_SCHEMA:
+        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: expected only the native schema and presentation fields')
+    if not isinstance(antigravity['displayName'], str) or not antigravity['displayName'].strip():
+        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: missing displayName')
+    if not isinstance(antigravity['logo'], str) or not re.fullmatch(r'\S+\.(svg|png|jpe?g|webp)', antigravity['logo'], re.I):
+        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: invalid logo format')
+    skill = bundle.get('skills/engineer/SKILL.md')
+    if skill is None:
+        raise ValueError('Antigravity default skill directory is missing skills/engineer/SKILL.md')
+    body = re.fullmatch(rb'---\r?\n.*?\r?\n---\r?\n(.*)', skill[0], re.S)
+    if body is None or len(body[1].strip()) > ANTIGRAVITY_SKILL_BODY_BYTES:
+        raise ValueError('Antigravity requires a skill body within 24000 bytes after frontmatter')
     interface = portable['extensions']['com.openai']['interface']
     for key, limit in (('displayName', 30), ('shortDescription', 30),
                        ('longDescription', 4000), ('developerName', 80)):
@@ -166,9 +192,21 @@ def validate_manifests(bundle: dict[str, tuple[bytes, int]]) -> None:
             or any(not isinstance(item, str) or not 0 < len(item) <= 120 for item in capabilities)):
         raise ValueError('OpenAI interface supports at most 20 capabilities of 1–120 characters each')
     for manifest in MANIFEST_PATHS:
-        validate_manifest_fields(json.loads(bundle[manifest][0]), files, manifest)
-    activation_files = files & {'.mcp.json', 'mcp.json', '.github/mcp.json', 'hooks.json',
-                                'hooks/hooks.json', 'com.github.copilot/hooks/hooks.json'}
+        fields = json.loads(bundle[manifest][0])
+        for field in (*IDENTITY_FIELDS, 'version'):
+            if field == 'keywords' and manifest == '.cursor-plugin/plugin.json':
+                if field in fields:
+                    raise ValueError(f'{manifest}: Cursor manifest must omit keywords')
+            elif fields.get(field) != portable[field]:
+                raise ValueError(f'{manifest}: identity field {field} differs from plugin.json')
+        validate_manifest_fields(fields, files, manifest)
+    if json.loads(bundle['.codex-plugin/plugin.json'][0])['interface'] != interface:
+        raise ValueError('Codex interface differs from the portable OpenAI interface')
+    activation_files = files & {'.mcp.json', 'mcp.json', 'mcp_config.json', '.github/mcp.json', 'hooks.json',
+                                'hooks/hooks.json', 'com.github.copilot/hooks/hooks.json',
+                                'rules.json', 'agents.json', 'skills.json', 'sidecar.json', 'sidecars.json'}
+    activation_files |= {path for path in files if path.startswith(('rules/', 'agents/', 'sidecars/'))
+                         or (path.startswith('.antigravity-plugin/') and path != ANTIGRAVITY_MANIFEST)}
     if activation_files:
         raise ValueError('unexpected plugin activation files: ' + ', '.join(sorted(activation_files)))
 
@@ -179,7 +217,9 @@ def render(root: Path) -> dict[str, tuple[bytes, int]]:
               'LICENSE': ((root / 'LICENSE').read_bytes(), 0o644),
               'README.md': (b'# Engineer plugin\n\nGenerated from the canonical devsolux/engineer sources.\n'
                             b'Read skills/engineer/SKILL.md; do not edit this generated tree.\n'
-                            b'This package contains skills and tools, not an MCP server.\n\n'
+                            b'This package contains the Engineer skill and its supporting files.\n\n'
+                            b'Installation and host verification: '
+                            b'https://github.com/devsolux/engineer#installation\n\n'
                             b'Research notes, the eval bank, and maintainer suites (make check/test)\n'
                             b'live only in the source repository: https://github.com/devsolux/engineer\n', 0o644)})
     for rel, path in source_files(root):
@@ -288,35 +328,89 @@ def build(root: Path, check: bool = False) -> Path:
     return target
 
 
-def package(root: Path, target: Path) -> Path:
+def write_package(root: Path, name: str, write_archive) -> Path:
     dist = root / 'dist'
     if dist.is_symlink():
         raise ValueError('refusing symlinked dist directory')
     dist.mkdir(exist_ok=True)
-    filename = dist / ('engineer-' + version(root) + '-plugin.zip')
+    filename = dist / name
     if filename.is_symlink():
         raise ValueError('refusing symlinked archive destination')
+    checksum = filename.with_suffix(filename.suffix + '.sha256')
+    if checksum.is_symlink():
+        raise ValueError('refusing symlinked checksum destination')
     with tempfile.TemporaryDirectory(prefix='.engineer-package-', dir=dist) as tmp:
         staged = Path(tmp) / filename.name
-        with zipfile.ZipFile(staged, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        write_archive(staged)
+        staged_checksum = Path(tmp) / checksum.name
+        staged_checksum.write_text(hashlib.sha256(staged.read_bytes()).hexdigest() + '  ' + filename.name + '\n')
+        os.replace(staged, filename)
+        os.replace(staged_checksum, checksum)
+    return filename
+
+
+def package(root: Path, target: Path) -> Path:
+    def write_zip(path: Path) -> None:
+        with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for name, (data, mode) in sorted(actual_files(target).items()):
                 info = zipfile.ZipInfo(name, date_time=(2026, 10, 11, 0, 0, 0))
                 info.create_system = 3
                 info.external_attr = (0o100000 | mode) << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
                 archive.writestr(info, data)
-        os.replace(staged, filename)
-    checksum = filename.with_suffix(filename.suffix + '.sha256')
-    if checksum.is_symlink():
-        raise ValueError('refusing symlinked checksum destination')
-    checksum.write_text(hashlib.sha256(filename.read_bytes()).hexdigest() + '  ' + filename.name + '\n')
-    return filename
+
+    return write_package(root, 'engineer-' + version(root) + '-plugin.zip', write_zip)
+
+
+def package_dsh(root: Path, target: Path) -> Path:
+    bundle = actual_files(target)
+    portable = json.loads(bundle['plugin.json'][0])
+    name = 'devsolux-' + portable['name']
+    identity = {field: portable[field] for field in (*IDENTITY_FIELDS, 'version')}
+    manifest = {
+        **identity,
+        'name': name,
+        'private': True,
+        'engines': {'dsh': DSH_COMPATIBILITY},
+        'exports': {'./package.json': './package.json'},
+        'dsh': {'bundle': {'patch': './' + DSH_PATCH}},
+    }
+    # This is the shipped provider and the same baseUrl/createRequire lookup
+    # used by DSH's preset bundles. Insert a separate provider so no layer or
+    # defaults from another bundle are replaced.
+    patch = (
+        '- insert:\n'
+        f'    - id: {name}-skills\n'
+        "      name: '@deepseek-ai/dsh-skill-filesystem'\n"
+        '      config:\n'
+        f'        providerName: {name}\n'
+        '        includeDefaultRoots: false\n'
+        '        watch: false\n'
+        '        customSkillDirs:\n'
+        "          - !!js process.getBuiltinModule('node:path').join("
+        "process.getBuiltinModule('node:path').dirname("
+        f"process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('{name}/package.json')), 'skills')\n"
+    )
+    payload = {path: value for path, value in bundle.items() if path.startswith('skills/')}
+    payload.update({'package.json': (encoded(manifest), 0o644), DSH_PATCH: (patch.encode(), 0o644),
+                    'LICENSE': bundle['LICENSE'], 'README.md': bundle['README.md']})
+
+    def write_tarball(path: Path) -> None:
+        with path.open('wb') as stream, gzip.GzipFile(filename='', mode='wb', fileobj=stream, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as archive:
+                for relative, (data, mode) in sorted(payload.items()):
+                    entry = tarfile.TarInfo('package/' + relative)
+                    entry.size = len(data)
+                    entry.mode = mode
+                    archive.addfile(entry, io.BytesIO(data))
+
+    return write_package(root, f'{name}-{portable["version"]}.tgz', write_tarball)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='read-only drift check')
-    parser.add_argument('--package', action='store_true', help='build a reproducible plugin ZIP')
+    parser.add_argument('--package', action='store_true', help='build reproducible plugin ZIP and DSH tarball')
     parser.add_argument('--root', type=Path, default=ROOT)
     args = parser.parse_args()
     if args.check and args.package:
@@ -327,6 +421,7 @@ def main() -> int:
         print(('Verified ' if args.check else 'Built ') + str(target))
         if args.package:
             print('Packaged ' + str(package(root, target)))
+            print('Packaged ' + str(package_dsh(root, target)))
         return 0
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f'plugin build: {exc}', file=sys.stderr)

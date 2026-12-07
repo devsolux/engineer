@@ -31,8 +31,10 @@ integrity, not identity or trust. Sign or pin a reviewed release through your
 supply-chain policy if required.
 
 The installable ZIP has plugin metadata at its root. The Git repository also
-includes the marketplace catalogs. These are different artifacts. Neither is an
-MCPB or proof of public marketplace approval.
+includes the marketplace catalogs. `make package` builds a separate local
+DeepSeek Harness tarball with its own checksum. It contains the same skills
+and a DSH bundle manifest and patch. The GitHub release target uploads the
+plugin ZIP and its checksum. There is no DSH registry publication configured.
 
 ## Host smoke acceptance
 

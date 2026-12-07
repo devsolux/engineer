@@ -24,7 +24,7 @@ as `/engineer:audit`, `/engineer:fix`, `/engineer:plan`, and the rest of the
 [command catalog](slash-commands.md); the `engineer` skill also activates
 automatically for matching software tasks.
 
-## Codex
+## Codex CLI
 
 ```bash
 codex plugin marketplace add devsolux/engineer
@@ -36,6 +36,21 @@ codex plugin add engineer@devsolux-engineer
 
 Select `$engineer` and describe the task, or let implicit invocation route a
 matching request.
+
+## Antigravity CLI
+
+Follow the [local plugin directory instructions](../README.md#antigravity-cli).
+The plugin root in the checkout is `plugins/engineer`.
+
+## DeepSeek Harness Desktop
+
+Follow the [local tarball and Desktop UI instructions](../README.md#deepseek-harness-desktop).
+The tarball comes from `make package`.
+
+## Other hosts
+
+See the [remaining host integrations](../README.md#other-hosts) for portable
+plugins and workspace discovery.
 
 ## Local checkout
 

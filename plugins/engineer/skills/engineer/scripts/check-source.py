@@ -35,6 +35,8 @@ PLUGIN_ROOT = 'plugins/engineer'
 SKILLS_DIR = PLUGIN_ROOT + '/skills'
 CATALOGS = ('.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json',
             '.cursor-plugin/marketplace.json')
+INSTALL_HOSTS = ('Claude Code', 'Codex CLI', 'Antigravity CLI',
+                 'DeepSeek Harness Desktop', 'Other hosts')
 
 
 def check_marketplaces(root: Path, identity: dict) -> None:
@@ -44,9 +46,12 @@ def check_marketplaces(root: Path, identity: dict) -> None:
     for path in CATALOGS:
         catalog = json.loads((root / path).read_text(encoding='utf-8'))
         plugins = catalog.get('plugins')
-        if catalog.get('name') != 'devsolux-engineer' or not isinstance(plugins, list) or len(plugins) != 1:
-            raise ValueError(f'{path}: expected one entry in devsolux-engineer')
-        entry = plugins[0]
+        if catalog.get('name') != 'devsolux-engineer' or not isinstance(plugins, list):
+            raise ValueError(f'{path}: expected one entry in devsolux-engineer with plugin name {identity["name"]}')
+        entries = [item for item in plugins if item.get('name') == identity['name']]
+        if len(entries) != 1:
+            raise ValueError(f'{path}: expected one entry in devsolux-engineer with plugin name {identity["name"]}')
+        entry = entries[0]
         for field in ('name', 'description'):
             if entry.get(field) != identity[field]:
                 raise ValueError(f'{path}: plugin {field} differs from packaging/plugin.json')
@@ -106,6 +111,19 @@ def check_workspace_pointers(root: Path, skill_name: str) -> None:
                 raise ValueError(f'{rel}: must point to the shared SKILL.md')
 
 
+def check_installation_readme(root: Path) -> None:
+    readme = (root / 'README.md').read_text(encoding='utf-8')
+    section = re.search(r'^## Installation\n(.*?)(?=^## |\Z)', readme, re.M | re.S)
+    if section is None or tuple(re.findall(r'^### (.+)$', section[1], re.M)) != INSTALL_HOSTS:
+        raise ValueError('README.md: Installation host subsections must match the documented order')
+    links = re.findall(r'^[ \t]*- \[([^\]]+)\]\(#([^\n)]+)\)', readme[:section.start()], re.M)
+    expected_links = [(host, host.lower().replace(' ', '-')) for host in INSTALL_HOSTS]
+    if [(host, anchor) for host, anchor in links if host in INSTALL_HOSTS] != expected_links:
+        raise ValueError('README.md: Installation navigation must match the host subsection order')
+    if re.search(r'<[^<>\n]+>|\{\{[^\n]+\}\}|/path/to/|owner/repo', section[1]):
+        raise ValueError('README.md: Installation contains an unexpanded placeholder')
+
+
 def main() -> int:
     errors = []
     count = 0
@@ -152,13 +170,14 @@ def main() -> int:
             raise ValueError('plugin name and license must match SKILL.md')
         check_marketplaces(ROOT, identity)
         check_workspace_pointers(ROOT, skill['name'])
+        check_installation_readme(ROOT)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError,
             subprocess.CalledProcessError, yaml.YAMLError) as exc:
         errors.append('plugin layout: ' + str(exc))
     if errors:
         print('\n'.join('FAIL ' + error for error in errors))
         return 1
-    print(f'PASS syntax/structure: {count} files; local links, marketplace identity, and workspace pointers')
+    print(f'PASS syntax/structure: {count} files; links, marketplace identity, workspace pointers, and install order')
     return 0
 
 

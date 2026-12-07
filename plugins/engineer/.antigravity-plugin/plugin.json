@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "engineer",
+  "description": "Full-stack engineering workflows, reference modules, and deterministic verification tools.",
+  "author": {
+    "name": "devsolux"
+  },
+  "homepage": "https://github.com/devsolux/engineer",
+  "repository": "https://github.com/devsolux/engineer",
+  "license": "MIT",
+  "keywords": [
+    "engineering",
+    "architecture",
+    "security",
+    "testing",
+    "skills"
+  ],
+  "version": "1.4.0",
+  "displayName": "Engineer",
+  "logo": "./skills/engineer/assets/logo.svg"
+}

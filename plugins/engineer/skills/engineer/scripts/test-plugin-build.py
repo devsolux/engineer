@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build, relocation, archive, identity, and overwrite regression tests; no hosts."""
 from pathlib import Path
+import hashlib
 import importlib.util
 import json
 import os
@@ -8,9 +9,11 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('plugin_build', ROOT / 'scripts/build-plugin.py')
@@ -19,13 +22,20 @@ spec.loader.exec_module(BUILD)
 CHECK = runpy.run_path(str(ROOT / 'scripts/check-source.py'))
 
 
+class DshPatchLoader(yaml.SafeLoader):
+    """Keep Cordis expressions as data when checking the generated patch."""
+
+
+DshPatchLoader.add_constructor('tag:yaml.org,2002:js', lambda loader, node: loader.construct_scalar(node))
+
+
 class PluginBuildTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='engineer-build-test-')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'source with spaces'
         self.root.mkdir()
-        for entry in (*BUILD.INCLUDE, 'packaging', 'Makefile', '.claude-plugin', '.agents',
+        for entry in (*BUILD.INCLUDE, 'packaging', 'Makefile', 'README.md', '.claude-plugin', '.agents',
                       '.cursor-plugin', '.vscode', '.windsurf'):
             src, dst = ROOT / entry, self.root / entry
             if src.is_dir():
@@ -70,7 +80,7 @@ class PluginBuildTests(unittest.TestCase):
         for rel in BUILD.MANIFEST_PATHS:
             path = target / rel
             original = path.read_bytes()
-            for field in ('name', 'version', 'description', 'license', 'author'):
+            for field in ('name', 'version', 'description', 'license', 'author', 'homepage', 'repository'):
                 with self.subTest(manifest=rel, field=field):
                     meta = json.loads(original)
                     meta[field] = 'drift'
@@ -93,6 +103,10 @@ class PluginBuildTests(unittest.TestCase):
             ('.claude-plugin/plugin.json', {'icon': './bad.svg'}, 'unbundled icon path'),
             ('.claude-plugin/plugin.json', {'hooks': {}}, 'must not declare hooks'),
             ('.cursor-plugin/plugin.json', {'mcpServers': {}}, 'must not declare mcpServers'),
+            (BUILD.ANTIGRAVITY_MANIFEST, {'$schema': BUILD.SCHEMA}, 'expected only the native schema'),
+            (BUILD.ANTIGRAVITY_MANIFEST, {'skills': './skills/'}, 'expected only the native schema'),
+            (BUILD.ANTIGRAVITY_MANIFEST, {'logo': './missing.svg'}, 'unbundled logo path'),
+            (BUILD.ANTIGRAVITY_MANIFEST, {'author': {'name': 'other'}}, 'identity field author'),
         )
         for rel, fields, error in mutations:
             with self.subTest(manifest=rel, changes=fields):
@@ -108,6 +122,33 @@ class PluginBuildTests(unittest.TestCase):
         (target / 'mcp.json').write_text('{}\n')
         with self.assertRaisesRegex(ValueError, 'unexpected plugin activation files: mcp.json'):
             BUILD.validate_manifests(BUILD.actual_files(target))
+
+    def test_antigravity_default_discovery_and_activation_boundaries(self):
+        target = BUILD.build(self.root)
+        bundle = BUILD.actual_files(target)
+        self.assertIn('plugin.json', bundle)
+        self.assertIn(BUILD.ANTIGRAVITY_MANIFEST, bundle)
+        self.assertEqual(json.loads(bundle[BUILD.ANTIGRAVITY_MANIFEST][0])['$schema'], BUILD.ANTIGRAVITY_SCHEMA)
+        self.assertNotIn('skills', json.loads(bundle[BUILD.ANTIGRAVITY_MANIFEST][0]))
+        for relative in ('mcp_config.json', 'hooks.json', 'rules/always.md', 'agents/reviewer.md',
+                         'rules.json', 'sidecar.json', '.antigravity-plugin/skills/extra/SKILL.md'):
+            with self.subTest(path=relative):
+                path = target / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'')
+                with self.assertRaisesRegex(ValueError, 'unexpected plugin activation files'):
+                    BUILD.validate_manifests(BUILD.actual_files(target))
+                path.unlink()
+        (target / 'skills/engineer/SKILL.md').unlink()
+        with self.assertRaisesRegex(ValueError, 'Antigravity default skill directory is missing'):
+            BUILD.validate_manifests(BUILD.actual_files(target))
+
+    def test_antigravity_rejects_truncated_skill_body(self):
+        skill = self.root / 'SKILL.md'
+        with skill.open('ab') as stream:
+            stream.write(b'\n' + b'x' * 24_000)
+        with self.assertRaisesRegex(ValueError, 'skill body within 24000 bytes'):
+            BUILD.build(self.root)
 
     def test_marketplace_drift_is_rejected(self):
         identity = json.loads((self.root / 'packaging/plugin.json').read_text())
@@ -126,6 +167,14 @@ class PluginBuildTests(unittest.TestCase):
                     path.write_bytes(BUILD.encoded({**json.loads(original), **extra}))
                     with self.assertRaisesRegex(ValueError, 'expected one entry in devsolux-engineer'):
                         CHECK['check_marketplaces'](self.root, identity)
+            catalog = json.loads(original)
+            catalog['plugins'].append({'name': 'unrelated', 'source': './plugins/unrelated'})
+            path.write_bytes(BUILD.encoded(catalog))
+            CHECK['check_marketplaces'](self.root, identity)
+            catalog['plugins'].append(catalog['plugins'][0])
+            path.write_bytes(BUILD.encoded(catalog))
+            with self.assertRaisesRegex(ValueError, 'expected one entry in devsolux-engineer'):
+                CHECK['check_marketplaces'](self.root, identity)
             path.write_bytes(original)
         (self.root / 'plugin.json').write_text('{}\n')
         with self.assertRaisesRegex(ValueError, 'only in the generated plugin root'):
@@ -173,6 +222,22 @@ class PluginBuildTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'only tracked VS Code file'):
             CHECK['check_workspace_pointers'](self.root, 'engineer')
 
+    def test_readme_installation_order_and_placeholders(self):
+        check = CHECK['check_installation_readme']
+        check(self.root)
+        path = self.root / 'README.md'
+        original = path.read_text()
+        for before, after, error in (
+            ('### Codex CLI', '### DeepSeek Harness Desktop', 'host subsections'),
+            ('[Claude Code](#claude-code)', '[Antigravity CLI](#antigravity-cli)', 'navigation'),
+            ('[Claude Code](#claude-code)', '[Claude Code](#codex-cli)', 'navigation'),
+            ('agy plugin install ./plugins/engineer', 'agy plugin install <plugin-root>', 'placeholder'),
+        ):
+            with self.subTest(before=before):
+                path.write_text(original.replace(before, after))
+                with self.assertRaisesRegex(ValueError, error):
+                    check(self.root)
+
     def test_reproducible_archive_and_exclusions(self):
         (self.root / 'templates/.env').write_text('PRIVATE_FIXTURE_ONLY=not-a-real-secret\n')
         target = BUILD.build(self.root)
@@ -189,6 +254,66 @@ class PluginBuildTests(unittest.TestCase):
             self.assertIn('skills/engineer/SKILL.md', names)
             self.assertFalse(any('.env' in Path(n).parts or '__pycache__' in n or n.startswith(('research/', 'evals/')) for n in names))
             self.assertEqual(archive.getinfo('skills/engineer/scripts/engineer-scan.sh').external_attr >> 16 & 0o777, 0o755)
+
+    def test_dsh_archive_identity_payload_and_relocation(self):
+        target = BUILD.build(self.root)
+        path = BUILD.package_dsh(self.root, target)
+        first = path.read_bytes()
+        self.assertEqual(first, BUILD.package_dsh(self.root, target).read_bytes())
+        self.assertEqual(path.with_suffix('.tgz.sha256').read_text(),
+                         hashlib.sha256(first).hexdigest() + '  ' + path.name + '\n')
+        portable = json.loads((target / 'plugin.json').read_text())
+        built = BUILD.actual_files(target)
+        payload = {'package/' + name: value for name, value in built.items() if name.startswith('skills/')}
+        installed = self.root / 'relocated profile' / 'node_modules' / 'devsolux-engineer'
+        installed.mkdir(parents=True)
+        with tarfile.open(path) as archive:
+            members = archive.getmembers()
+            self.assertEqual([member.name for member in members],
+                             sorted(set(payload) | {'package/package.json', 'package/cordis.patch.yml',
+                                                    'package/README.md', 'package/LICENSE'}))
+            for member in members:
+                self.assertTrue(member.isfile())
+                data = archive.extractfile(member).read()
+                if member.name in payload:
+                    self.assertEqual((data, member.mode), payload[member.name])
+                file = installed / member.name.removeprefix('package/')
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(data)
+        manifest = json.loads((installed / 'package.json').read_text())
+        self.assertEqual(manifest, {
+            **{field: portable[field] for field in (*BUILD.IDENTITY_FIELDS, 'version')},
+            'name': 'devsolux-engineer',
+            'private': True,
+            'engines': {'dsh': '0.2.2-rc.5 || 0.2.3-alpha.4'},
+            'exports': {'./package.json': './package.json'},
+            'dsh': {'bundle': {'patch': './cordis.patch.yml'}},
+        })
+        patch = yaml.load((installed / 'cordis.patch.yml').read_text(), Loader=DshPatchLoader)
+        root_expression = (
+            "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname("
+            "process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('devsolux-engineer/package.json')), 'skills')"
+        )
+        self.assertEqual(patch, [{'insert': [{
+            'id': 'devsolux-engineer-skills',
+            'name': '@deepseek-ai/dsh-skill-filesystem',
+            'config': {
+                'providerName': 'devsolux-engineer', 'includeDefaultRoots': False,
+                'watch': False, 'customSkillDirs': [root_expression],
+            },
+        }]}])
+        for anchor in (installed.parent.parent, installed):
+            with self.subTest(anchor=anchor):
+                result = subprocess.check_output(
+                    ['node', '-e', 'const baseUrl = process.argv[1]; console.log(' + root_expression + ')',
+                     anchor.as_uri() + '/'], cwd=self.root, text=True)
+                self.assertEqual(Path(result.strip()).resolve(), (installed / 'skills').resolve())
+        skills = list((installed / 'skills').glob('*/SKILL.md'))
+        self.assertEqual([skill.parent.name for skill in skills], ['engineer'])
+        frontmatter = yaml.safe_load(skills[0].read_text().split('---', 2)[1])
+        self.assertEqual(frontmatter['name'], 'engineer')
+        self.assertTrue(frontmatter['description'].strip())
+        self.assertTrue((skills[0].parent / 'references/MANIFEST.md').is_file())
 
     def test_command_wrappers_reuse_canonical_descriptions(self):
         target = BUILD.build(self.root)

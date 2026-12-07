@@ -33,8 +33,15 @@ Claude discovers `.claude-plugin/plugin.json` in the generated plugin and loads
 are thin wrappers; Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in their bodies.
 Codex reads `.codex-plugin/plugin.json` and registers the skill as `engineer:engineer`.
 The portable root `plugin.json` follows Agent Plugins 1.0. The portable and
-Copilot CLI manifests are byte-identical. The Claude, Codex, and Cursor manifests
-use the same identity from `packaging/plugin.json` and the single `SKILL.md` version.
+Copilot CLI manifests are byte-identical. The Claude, Codex, Antigravity, and
+Cursor manifests use the same identity from `packaging/plugin.json` and the
+single `SKILL.md` version.
+
+The Antigravity overlay is schema-validated. The local DeepSeek Harness bundle
+targets Desktop `0.2.2-rc.5` and `0.2.3-alpha.4`, uses the built-in filesystem
+skill provider, and has no published registry package. See the
+[current host ledger](docs/verification-2026-12-07-antigravity-dsh.md) for what
+was checked and which hosts have loaded the result.
 
 Git marketplace catalogs resolve `./plugins/engineer` from the repository root.
 A ZIP containing only the installable plugin is not a marketplace repository and

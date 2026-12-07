@@ -42,7 +42,7 @@ build: ## Generate the install-ready shared plugin and host-specific adapters
 verify-build: ## Fail on generated bundle drift (read-only)
 	"$(PYTHON)" scripts/build-plugin.py --check
 
-package: check ## Run static gates and create deterministic plugin ZIP + SHA-256
+package: check ## Create the plugin ZIP and the local DeepSeek Harness tarball with SHA-256 checksums
 	"$(PYTHON)" scripts/build-plugin.py --package
 
 clean: ## Remove known build/test output only; preserve plugin sources, .venv and .engineer

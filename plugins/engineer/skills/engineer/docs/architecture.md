@@ -23,8 +23,12 @@ to prose or model output.
 The build copies canonical source into one `skills/engineer` directory under
 `plugins/engineer`. The generator combines identity from `packaging/plugin.json`
 with the version from the root `SKILL.md`. It writes the portable Agent Plugins
-manifest, its byte-identical Copilot CLI companion, and the Claude, Codex, and
-Cursor manifests. The Codex interface matches the portable OpenAI extension.
+manifest, its byte-identical Copilot CLI companion, and the Claude, Codex,
+Antigravity, and Cursor manifests. The Codex interface matches the portable
+OpenAI extension. Antigravity gives its native overlay precedence and
+discovers the shared skill from the plugin root's default `skills/` directory.
+The build enforces Antigravity's 24,000-byte skill-body limit. The root skill
+keeps its workflow gates and points to one shared reference for routing details.
 
 The three marketplace catalogs select `plugins/engineer`. Claude command
 wrappers, the VS Code workspace setting, and the Windsurf rule and workflow
@@ -33,6 +37,14 @@ repository root is open. The plugin declares no MCP servers or hooks.
 Lint checks the catalogs and workspace pointers. Build verification compares
 the committed bundle with the generator output, including manifest paths and
 activation checks.
+
+The DeepSeek Harness tarball takes its identity and full `skills/` payload from
+that build. Its npm metadata maps `engineer` to `devsolux-engineer`. Its bundle
+patch inserts one uniquely named instance of DSH's built-in filesystem
+provider. The provider scans only the package's skill directory, found through
+Node's package resolution from the composed profile. Existing providers retain
+their configuration and DSH resolves duplicate skill names through its normal
+catalog precedence. The archive has no lifecycle scripts or package dependencies.
 
 The source archive contains research and eval expectations; the installable plugin
 omits those directories. Sealed model-evaluation bundles use the existing narrower

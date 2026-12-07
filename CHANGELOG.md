@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
+## Unreleased
+
+- Add a native Antigravity CLI manifest that discovers the shared Engineer skill.
+  Keep the canonical skill body within Antigravity's load limit by moving detailed
+  routing and examples into a shared reference.
+- Build a local DeepSeek Harness Desktop tarball that mounts the bundled skill
+  through the host's built-in filesystem provider.
+- Document installation and the verification level for each host.
+
 ## 1.4.0 — 2026-12-07
 
 - Generate the portable and Copilot CLI manifests from identical bytes alongside

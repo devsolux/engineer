@@ -12,6 +12,7 @@ Do not bulk-load this file or all references at session start.
 | File | Load when |
 |---|---|
 | `project-detect.md` | Every session start |
+| `task-routing.md` | Match an unrecognized task to modules or look up flows, audit format, scripts, and partner skills |
 | `frontend.md` | Any UI/component work |
 | `backend-supabase.md` | Any backend/Supabase work |
 | `ai-agents.md` | Prompting, agent workflows |
