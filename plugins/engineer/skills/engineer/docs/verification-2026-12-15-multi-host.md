@@ -184,6 +184,14 @@ New fixtures in `scripts/test-native-skills.py` and
 Only the macOS layout was observed; Windows and Linux desktop paths are not
 covered.
 
+## Release 1.5.1 gates
+
+Release 1.5.1 ships the `engineer-doctor` change for Claude desktop synced
+copies. `make release-check JOBS=4 TEST_TIMEOUT=600` passed on the same host and
+toolchain as 1.5.0, again with the existing TypeScript 5.8.3 compiler on `PATH`:
+220 static eval scenarios, 57 of 57 offline suites, no bundle drift, no leaks in
+24 commits, and no vulnerabilities in `requirements-dev.txt`.
+
 ## Not verified
 
 - Apart from the Claude Code update recorded above, no host installed or loaded

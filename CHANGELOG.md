@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
-## Unreleased
+## 1.5.1 — 2026-12-15
 
 - `engineer-doctor` now finds copies of Engineer that Claude desktop synced from
   claude.ai, such as an uploaded plugin, and reports them with mode `synced`
