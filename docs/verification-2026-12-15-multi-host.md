@@ -127,6 +127,23 @@ coding-agent-capability-playbooks, coding-agent-hosts, hermes-agent-integration,
 composition, workflows, cloud-aws, cloud-gcp, cloud-platforms-iac, and
 cloud-vercel.
 
+## Publication
+
+| Step | Result |
+|---|---|
+| Commit and push | `ff13bb8` ("Release Engineer 1.5.0") pushed to `origin/main` from `b1e62ee`. |
+| `make dist` | `engineer-1.5.0-plugin.zip`: 531 sorted entries, no symlinks, version 1.5.0 in all three manifests, SHA-256 `134262b862cb424e10e3f79e36ffa37eabd282c29f53fea586048afd1b8e7cc7`. |
+| `make release` | Exit 0. Preflight passed. `make release-check` passed again: 57 of 57 offline suites, no leaks, no vulnerabilities. The rebuilt ZIP matched the reviewed one byte for byte. |
+| GitHub release | "Engineer 1.5.0", published 2026-12-15T10:29:37Z, marked Latest, not a draft or prerelease: https://github.com/devsolux/engineer/releases/tag/v1.5.0 |
+| Tag | `git ls-remote --tags origin` lists `v1.5.0` at `ff13bb8c9e4be052ad2e665f8a8e632bfc53cc3c`. |
+| Assets | `engineer-1.5.0-plugin.zip` (1,240,813 bytes) and its `.sha256` sidecar. GitHub's asset digest and a fresh download both match the reviewed SHA-256. |
+
+The DeepSeek Harness tarball (`devsolux-engineer-1.5.0.tgz`, SHA-256
+`895d66e9594a5de0176286313a4aba114e997cae4af8bc4a79b34376b54de26a`) was built
+locally and not uploaded. No host installed 1.5.0 from GitHub: the post-release
+install check in Claude Code and Codex needs separate authorization, and Codex
+is not available on this machine.
+
 ## Not verified
 
 - No host installed or loaded the current layout. Claude Code install, Codex
