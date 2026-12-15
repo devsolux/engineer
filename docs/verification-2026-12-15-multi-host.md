@@ -140,16 +140,37 @@ cloud-vercel.
 
 The DeepSeek Harness tarball (`devsolux-engineer-1.5.0.tgz`, SHA-256
 `895d66e9594a5de0176286313a4aba114e997cae4af8bc4a79b34376b54de26a`) was built
-locally and not uploaded. No host installed 1.5.0 from GitHub: the post-release
-install check in Claude Code and Codex needs separate authorization, and Codex
-is not available on this machine.
+locally and not uploaded.
+
+## Claude Code install from GitHub
+
+With the user's authorization, Claude Code 2.1.282 updated its real user-scope
+install on 2026-12-15. This was the user's own profile, not an isolated one.
+
+| Step | Result |
+|---|---|
+| `claude plugin marketplace update devsolux-engineer` | Exit 0. Re-cloned `https://github.com/devsolux/engineer.git`; the marketplace clone is at `e5b048fce5b95e9241f2c126b209785ab14d3e26`. |
+| `claude plugin update engineer@devsolux-engineer --scope user` | Exit 0: "updated from 1.4.1 to 1.5.0", update outcome `updated`. |
+| `claude plugin list --json` | `engineer@devsolux-engineer` 1.5.0, user scope, enabled, at `~/.claude/plugins/cache/devsolux-engineer/engineer/1.5.0`. The claude.ai synced copy stays shadowed by this install. |
+| Installed files | `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, and `SKILL.md` say 1.5.0. `diff -r` against `plugins/engineer` on `main` shows only the host's own `.in_use` marker. |
+| `claude plugin validate --strict` on the install | Exit 0. |
+| `claude plugin details engineer@devsolux-engineer` | 52 skills; 0 agents, hooks, MCP servers, and LSP servers; about 1,540 always-on tokens. |
+
+Claude Code installs from the marketplace's `main` branch, not from the release
+ZIP. The installed copy differs from `engineer-1.5.0-plugin.zip` in two files,
+both from the later ledger commit `e5b048f`: this ledger and
+`.engineer-build.json`. Claude Code applies the update after a restart. No
+session was restarted and no model call exercised the installed skills. The 1.3.1
+and 1.4.1 cache directories remain. Codex is not available on this machine, so
+there was no Codex install.
 
 ## Not verified
 
-- No host installed or loaded the current layout. Claude Code install, Codex
-  install, Antigravity install, Copilot CLI install, VS Code plugin install, and
-  DeepSeek Harness Desktop install all need separate authorization and an
-  isolated profile.
+- Apart from the Claude Code update recorded above, no host installed or loaded
+  the current layout. Codex, Antigravity, Copilot CLI, VS Code, and DeepSeek
+  Harness Desktop installs all need separate authorization and an isolated
+  profile.
+- No restarted Claude Code session loaded 1.5.0, and no model call ran its skills.
 - Whether `agy plugin install` converts the 51 Claude command wrappers into
   Antigravity skills is unverified. If it does, Antigravity gains thin wrappers
   that reference `${CLAUDE_PLUGIN_ROOT}`; the same install route had this
