@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "skill_name": "engineer",
-  "skill_version": "1.4.1",
+  "skill_version": "1.5.0",
   "run_id": "engineer-1.44.0-smoke-001",
   "captured_at": "2026-07-15T12:00:00Z",
   "run_kind": "illustrative_fixture",
@@ -16,9 +16,9 @@
     "max_steps": 24,
     "network_policy": "deny",
     "skill_path": "SKILL.md",
-    "skill_sha256": "ff81001325b49a48d262bdb0881496556167a7e944226f28788c3d9bd0113d93",
+    "skill_sha256": "5aeadb3d0b270e33226aa1a2a2580fc6751bceb628086cb8efb1d78b47b1347b",
     "bank_path": "evals/evals.json",
-    "bank_sha256": "f7efdba688eaf225bd998ed74603fc4ef3102032ab7bf7e79625622a6be31ae8",
+    "bank_sha256": "7ec528b7b39fad4d8c353037454e9ed69cbee9d7f7034630475fee59c130ae47",
     "instructions_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "tools_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "fixture_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"

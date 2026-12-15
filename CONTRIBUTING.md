@@ -16,8 +16,14 @@ make check
 make test
 make build
 make verify-build
-make package
+make dist
+make ci && make security   # the complete local CI; there is no hosted CI
 ```
+
+GitHub Actions runs only tag or manual releases. Do not add workflows triggered
+by branch pushes, pull requests, schedules, or Dependabot; `make check` rejects
+them. Run `make hooks` once so the pre-push hook runs `make ci` and
+`make security` before anything reaches GitHub.
 
 Review generated diffs and the SHA-256 output. Keep release version in SKILL.md
 metadata and synchronize documentation headers. Reference modules carry

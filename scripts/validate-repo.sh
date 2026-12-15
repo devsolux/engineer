@@ -413,14 +413,23 @@ else
   pass "Shell assertions end in an explicit failure (bash 3.2-safe)"
 fi
 
-# Package fixture scripts must run in first-party CI, not only local health.
-if [[ -f scripts/run-tests.py && -f Makefile && -f .github/workflows/validate.yml ]] \
-  && grep -q 'make test' .github/workflows/validate.yml \
+# Package fixture scripts must run in first-party CI, not only local health. CI is
+# local: `make ci` runs every suite and the pre-push hook runs `make ci`.
+if [[ -f scripts/run-tests.py && -f Makefile && -f .pre-commit-config.yaml ]] \
+  && grep -qE '^ci:.* test( |$)' Makefile \
   && grep -q 'scripts/run-tests.py' Makefile \
+  && grep -qE '^[[:space:]]+entry: make ci( |$)' .pre-commit-config.yaml \
   && python3 scripts/run-tests.py --list >/dev/null; then
-  pass "All shell and Python fixtures are discovered through the CI Make target"
+  pass "All shell and Python fixtures are discovered through make ci and the pre-push hook"
 else
-  fail "Offline test discovery is not wired through Makefile into CI"
+  fail "Offline test discovery is not wired through make ci into the pre-push hook"
+fi
+
+# GitHub-hosted runners are reserved for tag/manual releases (see check-workflow-policy.py).
+if POLICY_OUT="$(python3 scripts/check-workflow-policy.py 2>&1)"; then
+  pass "$POLICY_OUT"
+else
+  while IFS= read -r line; do fail "$line"; done <<< "$POLICY_OUT"
 fi
 
 # Inventory executables (informational)

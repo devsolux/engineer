@@ -22,6 +22,11 @@ spec.loader.exec_module(BUILD)
 CHECK = runpy.run_path(str(ROOT / 'scripts/check-source.py'))
 
 
+# Manifests that shadow or overlay the portable root on some host; none may ship.
+RETIRED_MANIFESTS = ('.plugin/plugin.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json',
+                     '.gemini-plugin/plugin.json', '.github/plugin/plugin.json')
+
+
 class DshPatchLoader(yaml.SafeLoader):
     """Keep Cordis expressions as data when checking the generated patch."""
 
@@ -36,7 +41,7 @@ class PluginBuildTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / 'source with spaces'
         self.root.mkdir()
         for entry in (*BUILD.INCLUDE, 'packaging', 'Makefile', 'README.md', '.claude-plugin', '.agents',
-                      '.cursor-plugin', '.vscode', '.windsurf'):
+                      '.cursor-plugin', '.windsurf'):
             src, dst = ROOT / entry, self.root / entry
             if src.is_dir():
                 shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
@@ -57,9 +62,14 @@ class PluginBuildTests(unittest.TestCase):
                     else:
                         self.assertEqual(meta[key], value)
         portable = json.loads((target / 'plugin.json').read_text())
-        codex = json.loads((target / '.codex-plugin/plugin.json').read_text())
-        self.assertEqual(codex['interface'], portable['extensions']['com.openai']['interface'])
-        self.assertEqual((target / 'plugin.json').read_bytes(), (target / '.plugin/plugin.json').read_bytes())
+        self.assertEqual(portable['$schema'], BUILD.SCHEMA)
+        self.assertEqual(set(portable['extensions']), {'com.openai'})
+        self.assertEqual(set(portable['extensions']['com.openai']), {'interface'})
+        self.assertEqual(portable['extensions']['com.openai']['interface']['displayName'], 'Engineer')
+        for retired in RETIRED_MANIFESTS:
+            with self.subTest(retired=retired):
+                self.assertFalse((target / retired).exists())
+        self.assertEqual({path.name for path in target.iterdir()}, BUILD.PLUGIN_ROOT_ENTRIES)
         self.assertTrue((target / 'skills/engineer/SKILL.md').is_file())
         wrapper = (target / 'commands/audit.md').read_text()
         self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/engineer/commands/engineer-audit.md', wrapper)
@@ -91,57 +101,125 @@ class PluginBuildTests(unittest.TestCase):
 
     def test_invalid_manifest_fields_are_rejected(self):
         target = BUILD.build(self.root)
+        def interface(**changes):
+            def mutate(meta):
+                meta['extensions']['com.openai']['interface'].update(changes)
+                return meta
+            return mutate
+
+        def extension(namespace, value):
+            def mutate(meta):
+                meta['extensions'][namespace] = value
+                return meta
+            return mutate
+
+        schema = 'Agent Plugins 1.0.0 schema'
         mutations = (
-            ('.plugin/plugin.json', None, 'byte for byte'),
-            ('plugin.json', {'displayName': 'Engineer'}, 'unsupported portable manifest fields'),
+            ('plugin.json', {'displayName': 'Engineer'}, schema + r'.*unsupported field displayName'),
+            ('plugin.json', {'$schema': 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json'}, schema),
+            ('plugin.json', {'name': 'Engineer'}, schema + '.*does not match'),
+            ('plugin.json', {'name': 'engineer\n'}, schema + '.*does not match'),
+            ('plugin.json', {'name': 'a--b'}, schema + '.*does not match'),
+            ('plugin.json', {'name': 'x' * 65}, schema + '.*length'),
+            ('plugin.json', {'version': 141}, schema + r'.*version: expected string'),
+            ('plugin.json', {'keywords': ['ok', 3]}, schema + r'.*keywords\[1\]: expected string'),
+            ('plugin.json', {'author': {'name': 'devsolux', 'handle': 'x'}}, schema + '.*unsupported field handle'),
+            ('plugin.json', {'extensions': {'com.openai': 'interface'}}, schema + r'.*com\.openai: expected object'),
+            ('plugin.json', extension('com.google.antigravity', {}), 'extensions must contain only com.openai'),
+            ('plugin.json', extension('com.openai', {'interface': {}, 'hooks': './hooks.json'}), 'only interface'),
+            ('plugin.json', interface(defaultPrompt='Run it'), 'interface contains unsupported fields'),
+            ('plugin.json', interface(displayName='x' * 31), 'displayName must be 1–30'),
+            ('plugin.json', interface(websiteURL='http://example.com'), 'HTTPS URL'),
+            ('plugin.json', interface(brandColor='black'), 'brandColor'),
+            ('plugin.json', interface(composerIcon='../logo.svg'), 'invalid composerIcon path'),
+            ('plugin.json', interface(logo='./skills/engineer/assets/missing.svg'), 'unbundled logo path'),
+            ('plugin.json', b'{"$schema": "' + BUILD.SCHEMA.encode() + b'", "name": "engineer", "name": "x"}',
+             "duplicate JSON key 'name'"),
+            ('.claude-plugin/plugin.json', b'[]', 'expected a JSON object'),
+            ('.claude-plugin/plugin.json', {'defaultEnabled': True}, 'unsupported manifest fields: defaultEnabled'),
+            ('.claude-plugin/plugin.json', {'skills': './skills/'}, 'unsupported manifest fields: skills'),
+            ('.cursor-plugin/plugin.json', {'agents': './skills/engineer/agents/'}, 'unsupported manifest fields: agents'),
             ('.cursor-plugin/plugin.json', {'logo': '/logo.svg'}, 'invalid logo path'),
             ('.cursor-plugin/plugin.json', {'logo': './skills/missing.svg'}, 'unbundled logo path'),
-            ('.codex-plugin/plugin.json', {'skills': '../skills/'}, 'invalid skills path'),
-            ('.codex-plugin/plugin.json', {'skills': './commands/'}, 'unbundled skills path'),
-            ('.codex-plugin/plugin.json', {'interface': {'composerIcon': '../logo.svg'}}, 'invalid composerIcon path'),
+            ('.cursor-plugin/plugin.json', {'skills': '../skills/'}, 'invalid skills path'),
+            ('.cursor-plugin/plugin.json', {'skills': './commands/'}, 'unbundled skills path'),
             ('.claude-plugin/plugin.json', {'agents': ['./agents/missing.md']}, 'unbundled agents path'),
             ('.claude-plugin/plugin.json', {'icon': './bad.svg'}, 'unbundled icon path'),
             ('.claude-plugin/plugin.json', {'hooks': {}}, 'must not declare hooks'),
             ('.cursor-plugin/plugin.json', {'mcpServers': {}}, 'must not declare mcpServers'),
-            (BUILD.ANTIGRAVITY_MANIFEST, {'$schema': BUILD.SCHEMA}, 'expected only the native schema'),
-            (BUILD.ANTIGRAVITY_MANIFEST, {'skills': './skills/'}, 'expected only the native schema'),
-            (BUILD.ANTIGRAVITY_MANIFEST, {'logo': './missing.svg'}, 'unbundled logo path'),
-            (BUILD.ANTIGRAVITY_MANIFEST, {'author': {'name': 'other'}}, 'identity field author'),
+            ('.cursor-plugin/plugin.json', {'author': {'name': 'other'}}, 'identity field author'),
         )
-        for rel, fields, error in mutations:
-            with self.subTest(manifest=rel, changes=fields):
+        for rel, change, error in mutations:
+            with self.subTest(manifest=rel, change=change):
                 path = target / rel
                 original = path.read_bytes()
-                if fields is None:
-                    path.write_bytes(original + b'\n')
+                if isinstance(change, bytes):
+                    path.write_bytes(change)
+                elif callable(change):
+                    path.write_bytes(BUILD.encoded(change(json.loads(original))))
                 else:
-                    path.write_bytes(BUILD.encoded({**json.loads(original), **fields}))
+                    path.write_bytes(BUILD.encoded({**json.loads(original), **change}))
                 with self.assertRaisesRegex(ValueError, error):
                     BUILD.validate_manifests(BUILD.actual_files(target))
                 path.write_bytes(original)
+        BUILD.validate_manifests(BUILD.actual_files(target))
         (target / 'mcp.json').write_text('{}\n')
-        with self.assertRaisesRegex(ValueError, 'unexpected plugin activation files: mcp.json'):
+        with self.assertRaisesRegex(ValueError, r'unexpected plugin root entries \(possible activation files\): mcp.json'):
             BUILD.validate_manifests(BUILD.actual_files(target))
 
-    def test_antigravity_default_discovery_and_activation_boundaries(self):
+    def test_portable_discovery_and_activation_boundaries(self):
         target = BUILD.build(self.root)
-        bundle = BUILD.actual_files(target)
-        self.assertIn('plugin.json', bundle)
-        self.assertIn(BUILD.ANTIGRAVITY_MANIFEST, bundle)
-        self.assertEqual(json.loads(bundle[BUILD.ANTIGRAVITY_MANIFEST][0])['$schema'], BUILD.ANTIGRAVITY_SCHEMA)
-        self.assertNotIn('skills', json.loads(bundle[BUILD.ANTIGRAVITY_MANIFEST][0]))
-        for relative in ('mcp_config.json', 'hooks.json', 'rules/always.md', 'agents/reviewer.md',
-                         'rules.json', 'sidecar.json', '.antigravity-plugin/skills/extra/SKILL.md'):
+        self.assertIn('plugin.json', BUILD.actual_files(target))
+        for relative in (*RETIRED_MANIFESTS, 'mcp_config.json', 'mcp.json', '.mcp.json', '.lsp.json', 'hooks.json',
+                         'hooks/hooks.json', 'rules/always.md', 'agents/reviewer.md', 'rules.json', 'sidecar.json',
+                         'settings.json', 'bin/tool', 'monitors/monitors.json', 'output-styles/terse.md',
+                         'com.google.antigravity/mcp_config.json', 'com.github.copilot/agents/reviewer.md',
+                         '.antigravity-plugin/skills/extra/SKILL.md', '.claude-plugin/marketplace.json',
+                         '.cursor-plugin/rules/always.mdc', 'commands/nested/audit.md', 'commands/audit.txt'):
             with self.subTest(path=relative):
                 path = target / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b'')
-                with self.assertRaisesRegex(ValueError, 'unexpected plugin activation files'):
+                path.write_bytes(b'{}')
+                with self.assertRaisesRegex(ValueError, 'unexpected plugin root entries'):
                     BUILD.validate_manifests(BUILD.actual_files(target))
                 path.unlink()
-        (target / 'skills/engineer/SKILL.md').unlink()
-        with self.assertRaisesRegex(ValueError, 'Antigravity default skill directory is missing'):
+        extra = target / 'skills/Extra/SKILL.md'
+        extra.parent.mkdir()
+        extra.write_bytes(b'---\nname: Extra\ndescription: x\n---\nBody\n')
+        with self.assertRaisesRegex(ValueError, 'skills/Extra/SKILL.md: skill name must be lowercase kebab-case'):
             BUILD.validate_manifests(BUILD.actual_files(target))
+        extra.write_bytes(b'---\nname: other\ndescription: x\n---\nBody\n')
+        with self.assertRaisesRegex(ValueError, 'match its directory'):
+            BUILD.validate_manifests(BUILD.actual_files(target))
+        extra.write_bytes(b'No frontmatter\n')
+        with self.assertRaisesRegex(ValueError, 'missing frontmatter'):
+            BUILD.validate_manifests(BUILD.actual_files(target))
+        shutil.rmtree(extra.parent)
+        (target / 'skills/engineer/SKILL.md').unlink()
+        with self.assertRaisesRegex(ValueError, 'portable skill directory is missing'):
+            BUILD.validate_manifests(BUILD.actual_files(target))
+
+    def test_pinned_portable_schema(self):
+        schema = BUILD.portable_schema(self.root)
+        self.assertEqual(schema['$id'], BUILD.SCHEMA)
+        self.assertEqual(schema['properties']['$schema']['const'], BUILD.SCHEMA)
+        self.assertEqual(schema['required'], ['$schema', 'name'])
+        self.assertIs(schema['additionalProperties'], False)
+        self.assertEqual(BUILD.schema_errors({'$schema': BUILD.SCHEMA, 'name': 'engineer'}, schema), [])
+        self.assertEqual(BUILD.schema_errors({'$schema': BUILD.SCHEMA, 'name': 'a.b-c', 'version': 'not semver'}, schema), [])
+        self.assertIn('plugin.json: missing required field name', BUILD.schema_errors({'$schema': BUILD.SCHEMA}, schema))
+        self.assertEqual(BUILD.schema_errors([], schema), ['plugin.json: expected object'])
+        with self.assertRaisesRegex(ValueError, 'unsupported keywords: oneOf'):
+            BUILD.schema_errors({}, {**schema, 'oneOf': []})
+        with self.assertRaisesRegex(ValueError, "unsupported type 'integer'"):
+            BUILD.schema_errors(1, {'type': 'integer'})
+        path = self.root / BUILD.SCHEMA_FILE
+        original = path.read_bytes()
+        path.write_bytes(original.replace(b'"maxLength": 64', b'"maxLength": 128'))
+        with self.assertRaisesRegex(ValueError, 'digest differs from the pinned Agent Plugins 1.0.0 schema'):
+            BUILD.render(self.root)
+        path.write_bytes(original)
+        BUILD.render(self.root)
 
     def test_antigravity_rejects_truncated_skill_body(self):
         skill = self.root / 'SKILL.md'
@@ -183,12 +261,13 @@ class PluginBuildTests(unittest.TestCase):
     def test_workspace_pointer_drift_is_rejected(self):
         BUILD.build(self.root)
         check = CHECK['check_workspace_pointers']
+        check(self.root, 'engineer')
         settings = self.root / '.vscode/settings.json'
-        original = settings.read_bytes()
-        settings.write_text('{"chat.agentSkillsLocations": {"plugins/engineer/skills": true}, "extra": true}\n')
-        with self.assertRaisesRegex(ValueError, 'only the shared skill location'):
+        settings.parent.mkdir()
+        settings.write_text('{"chat.agentSkillsLocations": {"plugins/engineer/skills": true}}\n')
+        with self.assertRaisesRegex(ValueError, 'do not ship VS Code workspace settings'):
             check(self.root, 'engineer')
-        settings.write_bytes(original)
+        shutil.rmtree(settings.parent)
         rule = self.root / '.windsurf/rules/engineer.md'
         workflow = self.root / '.windsurf/workflows/engineer.md'
         for path, transform, error in (
@@ -212,15 +291,19 @@ class PluginBuildTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'expected one engineer.md'):
             check(self.root, 'engineer')
 
-    def test_other_tracked_vscode_files_are_rejected(self):
+    def test_tracked_vscode_files_are_rejected(self):
         BUILD.build(self.root)
-        extra = self.root / '.vscode/mcp.json'
+        extra = self.root / '.vscode/settings.json'
+        extra.parent.mkdir()
         extra.write_text('{}\n')
         subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=self.root, check=True)
         CHECK['check_workspace_pointers'](self.root, 'engineer')
-        subprocess.run(['git', 'add', '-f', '.vscode/mcp.json'], cwd=self.root, check=True)
-        with self.assertRaisesRegex(ValueError, 'only tracked VS Code file'):
+        subprocess.run(['git', 'add', '-f', '.vscode/settings.json'], cwd=self.root, check=True)
+        with self.assertRaisesRegex(ValueError, 'do not ship VS Code workspace settings'):
             CHECK['check_workspace_pointers'](self.root, 'engineer')
+        # An unstaged deletion of the tracked file is the migration in progress, not a shipped file.
+        extra.unlink()
+        CHECK['check_workspace_pointers'](self.root, 'engineer')
 
     def test_readme_installation_order_and_placeholders(self):
         check = CHECK['check_installation_readme']
@@ -248,7 +331,7 @@ class PluginBuildTests(unittest.TestCase):
             names = archive.namelist()
             self.assertEqual(names, sorted(names))
             self.assertTrue(set(BUILD.MANIFEST_PATHS).issubset(names))
-            self.assertEqual(archive.read('plugin.json'), archive.read('.plugin/plugin.json'))
+            self.assertFalse(set(RETIRED_MANIFESTS) & set(names))
             for catalog in CHECK['CATALOGS']:
                 self.assertNotIn(catalog, names)
             self.assertIn('skills/engineer/SKILL.md', names)
@@ -285,7 +368,7 @@ class PluginBuildTests(unittest.TestCase):
             **{field: portable[field] for field in (*BUILD.IDENTITY_FIELDS, 'version')},
             'name': 'devsolux-engineer',
             'private': True,
-            'engines': {'dsh': '0.2.2-rc.5 || 0.2.3-alpha.4'},
+            'engines': {'dsh': '0.3.0-rc.1 || 0.3.0-rc.2'},
             'exports': {'./package.json': './package.json'},
             'dsh': {'bundle': {'patch': './cordis.patch.yml'}},
         })
@@ -314,6 +397,11 @@ class PluginBuildTests(unittest.TestCase):
         self.assertEqual(frontmatter['name'], 'engineer')
         self.assertTrue(frontmatter['description'].strip())
         self.assertTrue((skills[0].parent / 'references/MANIFEST.md').is_file())
+
+    def test_dsh_compatibility_lists_exact_inspected_releases(self):
+        # An open range would claim releases whose plugin contract nobody inspected.
+        version = r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?'
+        self.assertRegex(BUILD.DSH_COMPATIBILITY, rf'\A{version}(?: \|\| {version})*\Z')
 
     def test_command_wrappers_reuse_canonical_descriptions(self):
         target = BUILD.build(self.root)
@@ -406,6 +494,19 @@ class PluginBuildTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/clean-build.py')], capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((outside / 'keep').read_text(), 'preserve')
+
+    def test_release_requires_reviewed_dist_before_any_publication_step(self):
+        # These refusals happen before gh, git, network access, or the release gates run.
+        release = ['make', 'release', 'PYTHON=' + sys.executable]
+        result = subprocess.run(release, cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('run make dist and review dist/engineer-', result.stderr)
+        BUILD.package(self.root, BUILD.build(self.root))
+        zip_path = self.root / 'dist' / ('engineer-' + BUILD.version(self.root) + '-plugin.zip')
+        zip_path.write_bytes(zip_path.read_bytes() + b'tampered')
+        result = subprocess.run(release, cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('does not match its checksum', result.stderr)
 
     def test_make_install_identifiers_without_installing(self):
         result = subprocess.run(['make', '-n', 'install-claude', 'install-codex', 'PYTHON=' + sys.executable], cwd=self.root, capture_output=True, text=True)

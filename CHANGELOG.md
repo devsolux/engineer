@@ -4,6 +4,47 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
+## 1.5.0 — 2026-12-15
+
+- Add `make dist`, which builds the installable plugin ZIP and the local DeepSeek
+  Harness tarball with SHA-256 sidecars, and `make release`, which publishes the
+  reviewed ZIP as GitHub release `v<version>`. `make release` refuses to run
+  without a `make dist` ZIP, from a dirty or unpushed `main`, without a CHANGELOG
+  section, or when the release exists. It also stops if the post-gate rebuild
+  differs from the reviewed ZIP. These replace `make package` and
+  `make github-release`.
+- Add `CLAUDE.md`, which imports `AGENTS.md`, and a release section in
+  `AGENTS.md`.
+- Run CI locally and keep GitHub Actions for releases only. Remove the CI-only
+  `validate.yml` workflow; `make ci` runs the same check, test, and bundle-drift
+  gates on the maintainer's host.
+- Add `make security` (gitleaks over every commit, trivy against the
+  cached DB, actionlint and zizmor) and `make audit`, which refreshes the trivy DB
+  over the network first. `make release-check` now includes `make security`.
+- Add a pre-commit configuration with only local hooks: gitleaks and `make lint`
+  before each commit; `make ci` and `make security` before each push. `make hooks`
+  installs them.
+- Add an opt-in launchd agent (`make schedule-audit`) for a daily local audit
+  instead of scheduled workflows.
+- `make validate` now rejects workflows triggered by branch pushes, pull requests,
+  schedules, or other events. It also rejects workflows that lack read-only default
+  permissions or a concurrency group, workflows with actions not pinned to a full
+  SHA, and any Dependabot configuration.
+- Package for current host contracts only. Codex, Antigravity, Copilot CLI, and
+  VS Code now read the portable Agent Plugins 1.0.0 root `plugin.json`; the
+  generated `.codex-plugin/`, `.antigravity-plugin/`, and `.plugin/` manifests
+  are removed. Codex presentation settings stay inline under
+  `extensions.com.openai`. Antigravity no longer shows the overlay's
+  "Engineer" display name and logo, which only its marketplace uses.
+- Check the portable manifest offline against the pinned official schema
+  (`packaging/schemas/`), reject duplicate JSON keys, and allow only reviewed
+  plugin-root entries, so a new manifest, MCP server, hook, rule, agent, or
+  `bin/` directory fails the build until it is approved.
+- Target DeepSeek Harness Desktop `0.3.0-rc.1` and `0.3.0-rc.2`. The superseded
+  `0.2.2-rc.5` and `0.2.3-alpha.4` prereleases are no longer accepted.
+- Remove the tracked `.vscode/settings.json`; its `chat.agentSkillsLocations`
+  setting is deprecated. VS Code installs Engineer as an agent plugin instead.
+
 ## 1.4.1 — 2026-12-07
 
 - Add a native Antigravity CLI manifest that discovers the shared Engineer skill.

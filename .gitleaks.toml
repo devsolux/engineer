@@ -1,0 +1,19 @@
+# gitleaks configuration: the default rules plus two reviewed fixture values.
+# Each allowlist entry names one exact non-secret value and the only files that
+# may contain it (canonical source and its generated plugin copy).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Leak-gate fixture: base64 of an https://example.invalid URL, not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)scripts/test-oss-leaks\.sh$''']
+regexes = ['''^aHR0cHM6Ly9leGFtcGxlLmludmFsaWQvcGF5bG9hZC5qcw==$''']
+
+[[allowlists]]
+description = "Coordination-envelope sample idempotency key, not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)templates/agentic/coordination-envelope\.sample\.json$''']
+regexes = ['''^ack_fixture_001$''']

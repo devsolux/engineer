@@ -10,7 +10,7 @@ TEST_TIMEOUT ?= 180
 PLUGIN := engineer@devsolux-engineer
 REPOSITORY := devsolux/engineer
 
-.PHONY: help setup lint validate evals check test build verify-build package fixtures clean doctor install-claude install-codex install-claude-local install-codex-local host-validate
+.PHONY: help setup lint validate evals check test build verify-build dist fixtures clean doctor install-claude install-codex install-claude-local install-codex-local host-validate
 
 help: ## Show available targets (no installation or live model calls)
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -42,7 +42,7 @@ build: ## Generate the install-ready shared plugin and host-specific adapters
 verify-build: ## Fail on generated bundle drift (read-only)
 	"$(PYTHON)" scripts/build-plugin.py --check
 
-package: check ## Create the plugin ZIP and the local DeepSeek Harness tarball with SHA-256 checksums
+dist: check ## Build the installable plugin ZIP and the local DeepSeek Harness tarball, with SHA-256 sidecars, in dist/
 	"$(PYTHON)" scripts/build-plugin.py --package
 
 clean: ## Remove known build/test output only; preserve plugin sources, .venv and .engineer
@@ -50,7 +50,7 @@ clean: ## Remove known build/test output only; preserve plugin sources, .venv an
 
 doctor: ## Report the local toolchain without installing tools
 	@"$(PYTHON)" --version
-	@for tool in bash make node tsc claude codex; do command -v "$$tool" || echo "$$tool: unavailable"; done
+	@for tool in bash make node tsc claude codex gitleaks trivy actionlint zizmor pre-commit act docker; do command -v "$$tool" || echo "$$tool: unavailable"; done
 	@"$(PYTHON)" -c 'import yaml; print("PyYAML " + yaml.__version__)'
 
 host-validate: build ## Explicit local Claude manifest validation; requires Claude CLI
@@ -79,6 +79,81 @@ install-codex-local: build ## Explicit host-state change: install this working-t
 	codex plugin add $(PLUGIN)
 
 # -----------------------------------------------------------------------------
+# Local CI and security. GitHub-hosted runners are reserved for tag/manual releases
+# (scripts/check-workflow-policy.py); every check runs here, through the Git hooks
+# in .pre-commit-config.yaml, or on an opt-in launchd schedule.
+# -----------------------------------------------------------------------------
+
+GITLEAKS ?= gitleaks
+TRIVY ?= trivy
+ACTIONLINT ?= actionlint
+ZIZMOR ?= zizmor
+# Offline by default: scan against the cached trivy DB. `make audit` refreshes it.
+TRIVY_DB_FLAGS ?= --skip-db-update --skip-java-db-update --skip-check-update
+TRIVY_FLAGS := --scanners vuln,secret --exit-code 1 --no-progress --skip-version-check --disable-telemetry \
+	--file-patterns 'pip:requirements-dev\.txt' \
+	--skip-dirs .venv --skip-dirs node_modules --skip-dirs .build --skip-dirs dist
+WORKFLOWS := $(wildcard .github/workflows/*.yml .github/workflows/*.yaml)
+AUDIT_LABEL := com.devsolux.engineer.audit
+AUDIT_PLIST := $(HOME)/Library/LaunchAgents/$(AUDIT_LABEL).plist
+AUDIT_LOG ?= $(HOME)/Library/Logs/engineer-audit.log
+
+.PHONY: ci security secret-scan vuln-scan workflow-lint audit hooks schedule-audit unschedule-audit
+
+define require_tool
+	@command -v $(1) >/dev/null 2>&1 || { echo "error: $(1) is required and unavailable (brew install $(1))" >&2; exit 1; }
+endef
+
+ci: check test verify-build ## Full local CI (replaces GitHub-hosted runs): static gates, offline suites, bundle drift
+
+security: secret-scan vuln-scan workflow-lint ## Offline security gates: gitleaks, trivy with cached DB, actionlint + zizmor
+
+secret-scan: ## Scan every commit for secrets, i.e. what a push publishes (gitleaks; values redacted)
+	$(call require_tool,$(GITLEAKS))
+	$(GITLEAKS) detect --source . --redact --no-banner -v
+
+vuln-scan: ## Scan pinned dependencies and files for vulnerabilities and secrets (trivy fs)
+	$(call require_tool,$(TRIVY))
+	$(TRIVY) fs . $(TRIVY_DB_FLAGS) $(TRIVY_FLAGS)
+
+workflow-lint: ## Lint any remaining release workflows with actionlint and zizmor (offline)
+ifeq ($(strip $(WORKFLOWS)),)
+	@echo "No .github/workflows files: GitHub Actions is unused; nothing for actionlint or zizmor to lint."
+else
+	$(call require_tool,$(ACTIONLINT))
+	$(call require_tool,$(ZIZMOR))
+	$(ACTIONLINT) $(WORKFLOWS)
+	$(ZIZMOR) --offline --no-progress $(WORKFLOWS)
+endif
+
+audit: ## Explicit network opt-in: refresh the trivy DB, then run every security gate (the launchd job)
+	@date '+engineer audit: %Y-%m-%d %H:%M:%S %Z'
+	$(MAKE) security TRIVY_DB_FLAGS=
+
+hooks: ## Explicit local Git change: install the pre-commit and pre-push hooks
+	$(call require_tool,pre-commit)
+	pre-commit install
+
+schedule-audit: ## Explicit host-state change: run `make audit` daily at 09:00 via a launchd user agent
+	@test "$$(uname -s)" = Darwin || { echo "error: launchd scheduling requires macOS" >&2; exit 1; }
+	@mkdir -p "$(dir $(AUDIT_PLIST))" "$(dir $(AUDIT_LOG))"
+	@cp packaging/launchd/engineer-audit.plist "$(AUDIT_PLIST).tmp"
+	@plutil -replace Label -string "$(AUDIT_LABEL)" "$(AUDIT_PLIST).tmp"
+	@plutil -replace ProgramArguments -json "$$("$(PYTHON)" -c 'import json, sys; print(json.dumps(sys.argv[1:]))' /usr/bin/make -C "$(CURDIR)" audit)" "$(AUDIT_PLIST).tmp"
+	@plutil -replace EnvironmentVariables.PATH -string "$$PATH" "$(AUDIT_PLIST).tmp"
+	@plutil -replace StandardOutPath -string "$(AUDIT_LOG)" "$(AUDIT_PLIST).tmp"
+	@plutil -replace StandardErrorPath -string "$(AUDIT_LOG)" "$(AUDIT_PLIST).tmp"
+	@plutil -lint "$(AUDIT_PLIST).tmp" >/dev/null
+	@mv "$(AUDIT_PLIST).tmp" "$(AUDIT_PLIST)"
+	-@launchctl bootout "gui/$$(id -u)/$(AUDIT_LABEL)" 2>/dev/null
+	launchctl bootstrap "gui/$$(id -u)" "$(AUDIT_PLIST)"
+	@echo "Scheduled $(AUDIT_LABEL): make audit daily at 09:00; log: $(AUDIT_LOG)"
+
+unschedule-audit: ## Explicit host-state change: unload and remove the launchd audit agent
+	-@launchctl bootout "gui/$$(id -u)/$(AUDIT_LABEL)" 2>/dev/null
+	rm -f "$(AUDIT_PLIST)"
+
+# -----------------------------------------------------------------------------
 # Publishing — explicit, outward-facing operations. Nothing above depends on them.
 # Marketplace installs read the committed tree, so plugins/engineer must be current.
 # -----------------------------------------------------------------------------
@@ -89,10 +164,13 @@ GITHUB_VISIBILITY ?= public
 GITHUB_DESCRIPTION ?= Full-stack engineering skill plugin for Claude Code and Codex
 GITHUB_COMMIT_MSG ?=
 
-.PHONY: release-check git-check github-check github-auth git-init git-main github-initial-commit \
-	github-repo-create github-verify github-pull github-push github-release github-bootstrap
+DIST_ZIP := dist/engineer-$(VERSION)-plugin.zip
+RELEASE_NOTES := dist/engineer-$(VERSION)-release-notes.md
 
-release-check: check test verify-build ## Every gate required before publishing (offline)
+.PHONY: release-check release git-check github-check github-auth git-init git-main github-initial-commit \
+	github-repo-create github-verify github-pull github-push github-bootstrap
+
+release-check: ci security ## Every gate required before publishing (offline)
 	@echo "Release $(VERSION) gates passed for $(PLUGIN)."
 
 git-check:
@@ -216,12 +294,29 @@ github-push: github-check verify-build ## Commit all changes and push main (refu
 	fi
 	git push -u origin main
 
-github-release: github-check package ## Tag v<version> and publish a GitHub release with the plugin ZIP
-	@git rev-parse HEAD >/dev/null 2>&1 || { echo "error: commit before releasing" >&2; exit 1; }
+# Publish v<version> from pushed main after `make dist`. The reviewed ZIP must exist, the gates
+# must pass, and a fresh rebuild must reproduce it byte for byte before anything is uploaded.
+# Stages run one after another so tests never copy the tree while dist/ rebuilds it.
+release: ## Explicit publication after make dist: gates, rebuild match, tag v<version>, upload the plugin ZIP
+	@test -f "$(DIST_ZIP)" && test -f "$(DIST_ZIP).sha256" || { echo "error: run make dist and review $(DIST_ZIP) before make release" >&2; exit 1; }
+	@(cd dist && shasum -a 256 -c "$(notdir $(DIST_ZIP)).sha256" >/dev/null) || { echo "error: $(DIST_ZIP) does not match its checksum; run make dist again" >&2; exit 1; }
+	@command -v gh >/dev/null 2>&1 || { echo "error: GitHub CLI (gh) is required" >&2; exit 1; }
+	@test "$$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = main || { echo "error: releases are cut from main" >&2; exit 1; }
 	@test -z "$$(git status --porcelain)" || { echo "error: worktree is not clean; commit before releasing" >&2; exit 1; }
-	gh release create "v$(VERSION)" "dist/engineer-$(VERSION)-plugin.zip" "dist/engineer-$(VERSION)-plugin.zip.sha256" \
-		--repo "$(GITHUB_REPO)" --target main --title "Engineer $(VERSION)" \
-		--notes "Install: claude plugin marketplace add https://github.com/$(GITHUB_REPO) && claude plugin install $(PLUGIN). See CHANGELOG.md."
+	@git fetch --quiet origin main
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "error: HEAD is not origin/main; push main before releasing" >&2; exit 1; }
+	@if gh release view "v$(VERSION)" --repo "$(GITHUB_REPO)" >/dev/null 2>&1; then echo "error: release v$(VERSION) exists; bump metadata.version in SKILL.md" >&2; exit 1; fi
+	@awk -v heading="## $(VERSION) " 'index($$0, heading) == 1 {on = 1; next} on && /^## / {exit} on {print}' CHANGELOG.md > "$(RELEASE_NOTES)"
+	@grep -q '[^[:space:]]' "$(RELEASE_NOTES)" || { echo "error: CHANGELOG.md has no '## $(VERSION) ' section" >&2; exit 1; }
+	@printf '\nInstall in Claude Code: `claude plugin marketplace add https://github.com/%s`, then `claude plugin install %s`. Other hosts: README.md#installation.\n' "$(GITHUB_REPO)" "$(PLUGIN)" >> "$(RELEASE_NOTES)"
+	@REVIEWED=$$(cat "$(DIST_ZIP).sha256"); \
+	$(MAKE) --no-print-directory release-check; \
+	$(MAKE) --no-print-directory dist; \
+	test "$$(cat "$(DIST_ZIP).sha256")" = "$$REVIEWED" || { echo "error: the rebuilt ZIP differs from the one make dist produced; review dist/ again" >&2; exit 1; }; \
+	test -z "$$(git status --porcelain)" || { echo "error: the release build changed tracked files" >&2; exit 1; }
+	gh release create "v$(VERSION)" "$(DIST_ZIP)" "$(DIST_ZIP).sha256" \
+		--repo "$(GITHUB_REPO)" --target "$$(git rev-parse HEAD)" --title "Engineer $(VERSION)" \
+		--notes-file "$(RELEASE_NOTES)"
 
 # Full first publication (sequential; safe with make -j): gates → init → commit → create public repo → verify
 github-bootstrap: ## Run release gates, then create the public GitHub repository and push

@@ -22,21 +22,23 @@ to prose or model output.
 
 The build copies canonical source into one `skills/engineer` directory under
 `plugins/engineer`. The generator combines identity from `packaging/plugin.json`
-with the version from the root `SKILL.md`. It writes the portable Agent Plugins
-manifest, its byte-identical Copilot CLI companion, and the Claude, Codex,
-Antigravity, and Cursor manifests. The Codex interface matches the portable
-OpenAI extension. Antigravity gives its native overlay precedence and
-discovers the shared skill from the plugin root's default `skills/` directory.
-The build enforces Antigravity's 24,000-byte skill-body limit. The root skill
+with the version from the root `SKILL.md`. It writes three manifests: the
+portable Agent Plugins 1.0.0 root `plugin.json` with Codex's presentation
+settings inline under `extensions.com.openai`, and the native Claude and Cursor
+manifests. Codex, Antigravity, Copilot CLI, and VS Code read the portable root
+and discover the shared skill at `skills/engineer/SKILL.md`. The build checks
+the root manifest against the pinned official schema, rejects duplicate JSON
+keys, and refuses any manifest that would override or duplicate the portable
+root. It enforces Antigravity's 24,000-byte skill-body limit. The root skill
 keeps its workflow gates and points to one shared reference for routing details.
 
 The three marketplace catalogs select `plugins/engineer`. Claude command
-wrappers, the VS Code workspace setting, and the Windsurf rule and workflow
-point into the same skill directory. The workspace files apply when the
-repository root is open. The plugin declares no MCP servers or hooks.
-Lint checks the catalogs and workspace pointers. Build verification compares
-the committed bundle with the generator output, including manifest paths and
-activation checks.
+wrappers and the Windsurf rule and workflow point into the same skill
+directory. The Windsurf files apply when the repository root is open. The
+plugin declares no MCP servers, hooks, agents, or rules: the build accepts only
+an allowlisted set of plugin-root entries, so new activation surface fails until
+it is reviewed. Lint checks the catalogs and workspace pointers. Build
+verification compares the committed bundle with the generator output.
 
 The DeepSeek Harness tarball takes its identity and full `skills/` payload from
 that build. Its npm metadata maps `engineer` to `devsolux-engineer`. Its bundle

@@ -70,19 +70,26 @@ def check_marketplaces(root: Path, identity: dict) -> None:
             raise ValueError(f'{path}: source must resolve to {destination}')
 
 
-def check_workspace_pointers(root: Path, skill_name: str) -> None:
-    settings_path = '.vscode/settings.json'
-    settings = json.loads((root / settings_path).read_text(encoding='utf-8'))
-    locations = settings.get('chat.agentSkillsLocations')
-    if (set(settings) != {'chat.agentSkillsLocations'} or not isinstance(locations, dict)
-            or set(locations) != {SKILLS_DIR} or locations[SKILLS_DIR] is not True):
-        raise ValueError(f'{settings_path}: expected only the shared skill location')
+def check_vscode_workspace(root: Path) -> None:
+    """VS Code installs Engineer as an agent plugin; the repository ships no editor settings.
+
+    chat.agentSkillsLocations is deprecated, and workspace discovery would enable the
+    skill implicitly for anyone who opens a checkout.
+    """
     if (root / '.git').exists():
         tracked = subprocess.run(['git', 'ls-files', '-z', '--', '.vscode/'], cwd=root,
                                  capture_output=True, text=True, check=True).stdout.split('\0')
-        if set(tracked) - {'', settings_path}:
-            raise ValueError('.vscode/settings.json must be the only tracked VS Code file')
+        # A tracked file deleted in the working tree is on its way out, not shipped.
+        shipped = [path for path in tracked if path and (root / path).is_file()]
+    else:
+        shipped = [str(path) for path in (root / '.vscode').rglob('*') if path.is_file()]
+    if shipped:
+        raise ValueError('.vscode/: do not ship VS Code workspace settings; install the plugin instead '
+                         '(chat.agentSkillsLocations is deprecated)')
 
+
+def check_workspace_pointers(root: Path, skill_name: str) -> None:
+    check_vscode_workspace(root)
     skills = sorted((root / SKILLS_DIR).glob('*/SKILL.md'))
     if {path.parent.name for path in skills} != {skill_name}:
         raise ValueError(f'{SKILLS_DIR}: expected the shared {skill_name} skill')

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Opt-in local replacement for scheduled GitHub Actions: runs `make audit` daily at
+  09:00 (on wake if the Mac was asleep). `make schedule-audit` copies this template to
+  ~/Library/LaunchAgents, fills every set-by-make value with plutil, and loads it;
+  `make unschedule-audit` unloads and removes it. Edit StartCalendarInterval here.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>set-by-make</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/make</string>
+		<string>-C</string>
+		<string>set-by-make: repository root</string>
+		<string>audit</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>set-by-make</string>
+	</dict>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>9</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>set-by-make</string>
+	<key>StandardErrorPath</key>
+	<string>set-by-make</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>10</integer>
+</dict>
+</plist>

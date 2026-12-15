@@ -5,8 +5,8 @@
   "host": "codex",
   "model": "default",
   "scenario_id": 12,
-  "skill_version": "1.4.1",
-  "skill_sha256": "159d351fbb0f26757ec31f0e93f142f527818468ce4aea896f20e46ca33dbbce",
+  "skill_version": "1.5.0",
+  "skill_sha256": "6f35249668231bfd43804d8d9bd54cdfa0b14ba0bbf90ef14baa1ad18438b68b",
   "dataset": {
     "split": "capability",
     "visibility": "public",
@@ -15,7 +15,7 @@
   },
   "capture": {
     "path": "templates/agentic/skill-eval-capture.sample.json",
-    "sha256": "7e75c6c0ed87eeb05c28181ca8c60091fa22265522bde8b50ebc2a4b54f5a10c"
+    "sha256": "81a2d9e6bcf2b899281b8a9c1c900fbe5ce08d3f1f2ac556de15ae4eeacd53df"
   },
   "oracle": {
     "path": "templates/agentic/skill-eval-oracle.sample.json",

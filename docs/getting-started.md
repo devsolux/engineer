@@ -45,7 +45,7 @@ The plugin root in the checkout is `plugins/engineer`.
 ## DeepSeek Harness Desktop
 
 Follow the [local tarball and Desktop UI instructions](../README.md#deepseek-harness-desktop).
-The tarball comes from `make package`.
+The tarball comes from `make dist`.
 
 ## Other hosts
 

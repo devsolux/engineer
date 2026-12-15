@@ -8,18 +8,26 @@
    or listed as past-due in the dated verification ledger — never redated blind.
 2. Rebind only reviewed illustrative fixtures (`make fixtures`), then run
    `make build` and review the generated `plugins/engineer/` diff.
-3. Run `make release-check` (`check`, `test`, and `verify-build`). Review failures
-   rather than loosening assertions.
+3. Run `make release-check` (`make ci` and `make security`: `check`, `test`,
+   `verify-build`, gitleaks, trivy, and workflow linters). Review failures rather
+   than loosening assertions. Run `make audit` first if the trivy DB is stale.
 4. With the Claude CLI available, run `make host-validate` (strict manifest
    validation). Install from the local checkout into a disposable host profile,
    invoke a read-only workflow, update, and remove it. Record host version, OS,
    and observed results in a dated verification ledger.
-5. Publish only after explicit authorization:
+5. Run `make dist` and review the plugin ZIP and its checksum in `dist/`. This must
+   happen before `make release`, which refuses to run without that ZIP.
+6. Publish only after explicit authorization:
    - first publication: `make github-bootstrap` (runs the gates, creates the
      public `devsolux/engineer` repository, and pushes `main`);
-   - later changes: `make github-push GITHUB_COMMIT_MSG='…'`;
-   - tagged release with the plugin ZIP: `make github-release`.
-6. After publishing, install from GitHub with the commands in the README and
+   - later changes: `make github-push GITHUB_COMMIT_MSG='…'`, which commits and
+     pushes `main`;
+   - tagged release: `make release`. It requires a clean `main` equal to
+     `origin/main`, a `## <version>` CHANGELOG section, and no existing
+     `v<version>` release. It reruns `make release-check`, rebuilds `dist/`,
+     stops unless the rebuilt ZIP matches the reviewed one byte for byte, and then
+     uploads the ZIP and its checksum with the CHANGELOG section as notes.
+7. After publishing, install from GitHub with the commands in the README and
    confirm both hosts resolve `engineer@devsolux-engineer` at the new version, and
    that `git ls-remote --tags origin` lists `v<version>`; record both in the ledger.
 
@@ -31,10 +39,10 @@ integrity, not identity or trust. Sign or pin a reviewed release through your
 supply-chain policy if required.
 
 The installable ZIP has plugin metadata at its root. The Git repository also
-includes the marketplace catalogs. `make package` builds a separate local
+includes the marketplace catalogs. `make dist` also builds a separate local
 DeepSeek Harness tarball with its own checksum. It contains the same skills
-and a DSH bundle manifest and patch. The GitHub release target uploads the
-plugin ZIP and its checksum. There is no DSH registry publication configured.
+and a DSH bundle manifest and patch. `make release` uploads only the plugin ZIP
+and its checksum. There is no DSH registry publication configured.
 
 ## Host smoke acceptance
 

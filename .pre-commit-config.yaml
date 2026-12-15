@@ -1,0 +1,37 @@
+# Local Git gates that replace GitHub-hosted CI (GitHub Actions is release-only).
+# Every hook runs a tool already installed on this machine (`language: system`),
+# so hooks clone and download nothing. Install both stages with `make hooks`.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+fail_fast: true
+repos:
+  - repo: local
+    hooks:
+      # pre-commit: fast secret detection on staged changes, then syntax/link lint.
+      - id: gitleaks-staged
+        name: gitleaks (staged changes, values redacted)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner -v
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: lint
+        name: make lint (Python, Bash, JSON, YAML, SVG syntax; links; metadata)
+        entry: make lint
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      # pre-push: the full local CI and security gates GitHub would otherwise run.
+      - id: ci
+        name: make ci (static gates, every offline suite, bundle drift)
+        entry: make ci JOBS=4
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: security
+        name: make security (gitleaks history, trivy, workflow linters)
+        entry: make security
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

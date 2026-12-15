@@ -4,11 +4,11 @@
 
 | Component | Requirement / target | Verified 2026-10-11 |
 |---|---|---|
-| Python | 3.10+ for maintainer targets; CI runs 3.10 and 3.13 | 3.11.17 locally (macOS); installers also import under the stock macOS 3.9.6 |
+| Python | 3.10+ for maintainer targets; no hosted lane since 2026-12-15 | 3.11.17 locally (macOS); installers also import under the stock macOS 3.9.6 |
 | PyYAML | Exactly 6.0.4 (`requirements-dev.txt`) | 6.0.3 |
 | Shell / Make | Bash and GNU Make | Bash 3.2.57 and GNU Make 3.81 (macOS system tools); Linux runs in CI |
 | JavaScript fixtures | Node 24 LTS target | Node 24.21.0 |
-| TypeScript fixtures | 5.8.3 baseline; 7.0.2 current target in CI | 5.8.3 locally; 7.0.2 is CI-only |
+| TypeScript fixtures | 5.8.3 baseline; 7.0.2 current target | 5.8.3 locally; 7.0.2 is CI-only |
 | Claude Code | Plugin marketplace support | 2.1.282: strict manifest validation and isolated local-marketplace install |
 | Codex CLI | `codex plugin` marketplace support | 0.162.0-alpha.17.2: isolated local-marketplace install and skill registration |
 
@@ -17,6 +17,13 @@ Active LTS on 2026-10-28 (both run in CI); Claude Code 2.1.307 and Codex 0.164.0
 current upstream, while the strict host validation below was last executed on the versions
 listed. See the 2026-10-22 ledger for sources. Python 3.10 reached end-of-life on 2026-10-01
 (devguide.python.org); the 3.10 floor and CI lane stay until a maintainer raises them.
+
+Changed 2026-12-15: hosted CI was removed and `make ci` runs only on the maintainer's
+macOS host (see the [local CI ledger](docs/verification-2026-12-15-local-ci.md)). The
+Linux, Python 3.10 and 3.13, TypeScript 7.0.2, and Node 26 lanes that the removed
+`validate.yml` matrix covered are no longer exercised automatically. Treat those
+combinations as unverified until a local run (for example in a Linux container)
+records them in a dated ledger.
 
 GNU Make 3.81 ignores `.SHELLFLAGS`; recipes still fail on any nonzero command, but
 3.82+ additionally applies `set -euo pipefail` inside each recipe line.
@@ -31,17 +38,22 @@ No `node_modules`, secrets, or native runtime are shipped in the plugin.
 Claude discovers `.claude-plugin/plugin.json` in the generated plugin and loads
 `skills/engineer/SKILL.md`. Its plugin-namespaced commands (`/engineer:<workflow>`)
 are thin wrappers; Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in their bodies.
-Codex reads `.codex-plugin/plugin.json` and registers the skill as `engineer:engineer`.
-The portable root `plugin.json` follows Agent Plugins 1.0. The portable and
-Copilot CLI manifests are byte-identical. The Claude, Codex, Antigravity, and
-Cursor manifests use the same identity from `packaging/plugin.json` and the
-single `SKILL.md` version.
+Claude Code does not read the portable root manifest.
 
-The Antigravity overlay is schema-validated. The local DeepSeek Harness bundle
-targets Desktop `0.2.2-rc.5` and `0.2.3-alpha.4`, uses the built-in filesystem
-skill provider, and has no published registry package. See the
-[current host ledger](docs/verification-2026-12-07-antigravity-dsh.md) for what
-was checked and which hosts have loaded the result.
+The portable root `plugin.json` follows Agent Plugins 1.0.0, the only published
+release, and is checked offline against the pinned official schema in
+`packaging/schemas/`. Codex CLI, Antigravity CLI, GitHub Copilot CLI, and VS Code
+read it. Codex takes its presentation settings from the inline
+`extensions.com.openai` object and registers the skill as `engineer:engineer`.
+The plugin ships no `.codex-plugin/`, `.antigravity-plugin/`, or `.plugin/`
+manifest, because each would override, shadow, or duplicate the portable root on
+some host. The Claude and Cursor manifests use the same identity from
+`packaging/plugin.json` and the single `SKILL.md` version.
+
+The local DeepSeek Harness bundle targets Desktop `0.3.0-rc.1` and `0.3.0-rc.2`,
+uses the built-in filesystem skill provider, and has no published registry
+package. See the [current host ledger](docs/verification-2026-12-15-multi-host.md)
+for what was checked and which hosts have loaded the result.
 
 Git marketplace catalogs resolve `./plugins/engineer` from the repository root.
 A ZIP containing only the installable plugin is not a marketplace repository and

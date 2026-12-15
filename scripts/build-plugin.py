@@ -24,17 +24,40 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = '.engineer-build.json'
+# Agent Plugins 1.0.0 is the only published release (1.1.0 is a working draft).
+# The official schema is vendored and pinned so offline checks never fetch it.
 SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json'
-ANTIGRAVITY_SCHEMA = 'https://antigravity.google/schemas/v1/plugin.json'
-ANTIGRAVITY_MANIFEST = '.antigravity-plugin/plugin.json'
-ANTIGRAVITY_SKILL_BODY_BYTES = 24_000
-DSH_COMPATIBILITY = '0.2.2-rc.5 || 0.2.3-alpha.4'
+SCHEMA_FILE = 'packaging/schemas/agent-plugins-1.0.0-plugin.schema.json'
+SCHEMA_SHA256 = '0a4aad95ce337878ad38802ebf0daa3fde76abe3f65400c86bcbb1ec0b3ab883'
+# Antigravity truncates a skill body beyond this many bytes after frontmatter.
+SKILL_BODY_BYTES = 24_000
+SKILL_NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+# Exact DeepSeek Harness releases whose plugin manager, bundle patch, and
+# skill-filesystem provider were inspected at their release tags.
+DSH_COMPATIBILITY = '0.3.0-rc.1 || 0.3.0-rc.2'
 DSH_PATCH = 'cordis.patch.yml'
 IDENTITY_FIELDS = ('name', 'description', 'author', 'homepage', 'repository', 'license', 'keywords')
-PORTABLE_FIELDS = {'$schema', *IDENTITY_FIELDS, 'version', 'extensions'}
-ANTIGRAVITY_FIELDS = {'$schema', *IDENTITY_FIELDS, 'version', 'displayName', 'logo'}
-MANIFEST_PATHS = ('plugin.json', '.plugin/plugin.json', '.claude-plugin/plugin.json',
-                  '.codex-plugin/plugin.json', ANTIGRAVITY_MANIFEST, '.cursor-plugin/plugin.json')
+# Hosts that implement Agent Plugins read the root manifest; Claude Code and
+# Cursor read only their native manifests. Nothing else may ship a manifest:
+# .antigravity-plugin/ and .gemini-plugin/ would shadow the portable root, and
+# .codex-plugin/, .plugin/ and .github/plugin/ are fallback or legacy overlays.
+MANIFEST_PATHS = ('plugin.json', '.claude-plugin/plugin.json', '.cursor-plugin/plugin.json')
+MANIFEST_FIELDS = {
+    'plugin.json': {'$schema', *IDENTITY_FIELDS, 'version', 'extensions'},
+    '.claude-plugin/plugin.json': {*IDENTITY_FIELDS, 'version'},
+    '.cursor-plugin/plugin.json': {*IDENTITY_FIELDS, 'version', 'logo', 'skills'} - {'keywords'},
+}
+# Only presentation metadata crosses into the OpenAI namespace; hooks, apps,
+# and onboarding skills would add capabilities that no host has approved.
+OPENAI_EXTENSION = 'com.openai'
+OPENAI_INTERFACE_FIELDS = {'displayName', 'shortDescription', 'longDescription', 'developerName', 'category',
+                           'capabilities', 'websiteURL', 'privacyPolicyURL', 'termsOfServiceURL', 'brandColor',
+                           'composerIcon', 'logo'}
+# Everything a host may discover at the plugin root. Any other entry (mcp.json,
+# hooks, rules/, agents/, bin/, a namespace directory, another manifest) is new
+# activation surface and must be reviewed and approved per host before it ships.
+PLUGIN_ROOT_ENTRIES = {'plugin.json', '.claude-plugin', '.cursor-plugin', 'LICENSE', 'README.md',
+                       'commands', 'skills', MARKER}
 INCLUDE = ('SKILL.md', 'COMPAT.md', 'LICENSE', 'SECURITY.md', 'agents', 'assets',
            'commands', 'references', 'scripts', 'templates', 'docs')
 EXCLUDE = {'__pycache__', 'node_modules', '.venv', '.git', '.engineer'}
@@ -107,7 +130,6 @@ def plugin_manifests(root: Path) -> dict[str, bytes]:
     identity = {field: source[field] for field in IDENTITY_FIELDS}
     identity['version'] = version(root)
     logo = './skills/engineer/assets/logo.svg'
-    skills = './skills/'
     interface = {
         'displayName': 'Engineer',
         'shortDescription': 'Full-stack engineering tools',
@@ -119,22 +141,89 @@ def plugin_manifests(root: Path) -> dict[str, bytes]:
         'composerIcon': logo,
         'logo': logo,
     }
-    portable = encoded({'$schema': source['$schema'], **identity,
-                        'extensions': {'com.openai': {'interface': interface}}})
+    # Codex reads OpenAI settings inline from the portable root; an inline
+    # extensions.com.openai object replaces any .codex-plugin overlay.
     return {
-        'plugin.json': portable,
-        '.plugin/plugin.json': portable,
+        'plugin.json': encoded({'$schema': source['$schema'], **identity,
+                                'extensions': {OPENAI_EXTENSION: {'interface': interface}}}),
         '.claude-plugin/plugin.json': encoded(identity),
-        '.codex-plugin/plugin.json': encoded({**identity, 'skills': skills, 'interface': interface}),
-        ANTIGRAVITY_MANIFEST: encoded({
-            '$schema': ANTIGRAVITY_SCHEMA, **identity,
-            'displayName': interface['displayName'], 'logo': logo,
-        }),
         '.cursor-plugin/plugin.json': encoded({
             **{key: value for key, value in identity.items() if key != 'keywords'},
-            'logo': logo, 'skills': skills,
+            'logo': logo, 'skills': './skills/',
         }),
     }
+
+
+def strict_json(data: bytes, name: str) -> dict:
+    """Parse one JSON object, refusing duplicate keys that hosts may resolve differently."""
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f'{name}: duplicate JSON key {key!r}')
+            result[key] = value
+        return result
+
+    try:
+        value = json.loads(data, object_pairs_hook=unique)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{name}: invalid JSON: {exc}') from None
+    if not isinstance(value, dict):
+        raise ValueError(f'{name}: expected a JSON object')
+    return value
+
+
+def portable_schema(root: Path = ROOT) -> dict:
+    """Return the vendored official schema after checking its pinned digest."""
+    data = (root / SCHEMA_FILE).read_bytes()
+    if hashlib.sha256(data).hexdigest() != SCHEMA_SHA256:
+        raise ValueError(f'{SCHEMA_FILE}: digest differs from the pinned Agent Plugins 1.0.0 schema')
+    schema = strict_json(data, SCHEMA_FILE)
+    if schema.get('$id') != SCHEMA:
+        raise ValueError(f'{SCHEMA_FILE}: $id must be {SCHEMA}')
+    return schema
+
+
+# The subset of JSON Schema 2020-12 that the pinned schema uses. Any other
+# keyword fails closed instead of being skipped.
+SCHEMA_KEYWORDS = {'$schema', '$id', 'title', 'description', 'type', 'properties', 'const', 'minLength',
+                   'maxLength', 'pattern', 'additionalProperties', 'items', 'required'}
+SCHEMA_TYPES = {'object': dict, 'array': list, 'string': str}
+
+
+def schema_errors(value: object, schema: dict, where: str = 'plugin.json') -> list[str]:
+    unsupported = set(schema) - SCHEMA_KEYWORDS
+    if unsupported:
+        raise ValueError('pinned schema uses unsupported keywords: ' + ', '.join(sorted(unsupported)))
+    if 'type' in schema:
+        if schema['type'] not in SCHEMA_TYPES:
+            raise ValueError(f'pinned schema uses unsupported type {schema["type"]!r}')
+        if not isinstance(value, SCHEMA_TYPES[schema['type']]):
+            return [f'{where}: expected {schema["type"]}']
+    errors = []
+    if 'const' in schema and value != schema['const']:
+        errors.append(f'{where}: must be {schema["const"]!r}')
+    if isinstance(value, str):
+        if not schema.get('minLength', 0) <= len(value) <= schema.get('maxLength', len(value)):
+            errors.append(f'{where}: length is outside the schema bounds')
+        # ECMA-262 '$' never matches before a trailing newline; Python's does.
+        if 'pattern' in schema and not re.search(re.sub(r'(?<!\\)\$$', r'\\Z', schema['pattern']), value):
+            errors.append(f'{where}: does not match {schema["pattern"]}')
+    if isinstance(value, dict):
+        errors += [f'{where}: missing required field {key}' for key in schema.get('required', ()) if key not in value]
+        properties = schema.get('properties', {})
+        additional = schema.get('additionalProperties', True)
+        for key, item in value.items():
+            if key in properties:
+                errors += schema_errors(item, properties[key], f'{where}.{key}')
+            elif additional is False:
+                errors.append(f'{where}: unsupported field {key}')
+            elif isinstance(additional, dict):
+                errors += schema_errors(item, additional, f'{where}.{key}')
+    if isinstance(value, list) and 'items' in schema:
+        for index, item in enumerate(value):
+            errors += schema_errors(item, schema['items'], f'{where}[{index}]')
+    return errors
 
 
 def validate_manifest_fields(fields: dict, files: set[str], manifest: str) -> None:
@@ -162,53 +251,87 @@ def validate_manifest_fields(fields: dict, files: set[str], manifest: str) -> No
             validate_manifest_fields(value, files, manifest)
 
 
-def validate_manifests(bundle: dict[str, tuple[bytes, int]]) -> None:
-    files = set(bundle)
-    portable = json.loads(bundle['plugin.json'][0])
-    if set(portable) - PORTABLE_FIELDS:
-        raise ValueError('plugin.json contains unsupported portable manifest fields')
-    if bundle['plugin.json'][0] != bundle['.plugin/plugin.json'][0]:
-        raise ValueError('.plugin/plugin.json must match plugin.json byte for byte')
-    antigravity = json.loads(bundle[ANTIGRAVITY_MANIFEST][0])
-    if set(antigravity) != ANTIGRAVITY_FIELDS or antigravity['$schema'] != ANTIGRAVITY_SCHEMA:
-        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: expected only the native schema and presentation fields')
-    if not isinstance(antigravity['displayName'], str) or not antigravity['displayName'].strip():
-        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: missing displayName')
-    if not isinstance(antigravity['logo'], str) or not re.fullmatch(r'\S+\.(svg|png|jpe?g|webp)', antigravity['logo'], re.I):
-        raise ValueError(f'{ANTIGRAVITY_MANIFEST}: invalid logo format')
-    skill = bundle.get('skills/engineer/SKILL.md')
-    if skill is None:
-        raise ValueError('Antigravity default skill directory is missing skills/engineer/SKILL.md')
-    body = re.fullmatch(rb'---\r?\n.*?\r?\n---\r?\n(.*)', skill[0], re.S)
-    if body is None or len(body[1].strip()) > ANTIGRAVITY_SKILL_BODY_BYTES:
-        raise ValueError('Antigravity requires a skill body within 24000 bytes after frontmatter')
-    interface = portable['extensions']['com.openai']['interface']
+def validate_plugin_root(files: set[str]) -> None:
+    """Allow only the reviewed discovery surface: manifests, flat commands, and skills."""
+    unexpected = {path for path in files if path.split('/', 1)[0] not in PLUGIN_ROOT_ENTRIES}
+    unexpected |= {path for path in files if path.startswith(('.claude-plugin/', '.cursor-plugin/'))
+                   and path not in MANIFEST_PATHS}
+    unexpected |= {path for path in files if path.startswith('commands/')
+                   and not re.fullmatch(r'commands/[a-z0-9-]+\.md', path)}
+    if unexpected:
+        raise ValueError('unexpected plugin root entries (possible activation files): '
+                         + ', '.join(sorted(unexpected)))
+
+
+def validate_skills(bundle: dict[str, tuple[bytes, int]]) -> None:
+    """Portable hosts load only skills/<name>/SKILL.md, named after its directory."""
+    skills = sorted(path for path in bundle if re.fullmatch(r'skills/[^/]+/SKILL\.md', path))
+    if 'skills/engineer/SKILL.md' not in skills:
+        raise ValueError('portable skill directory is missing skills/engineer/SKILL.md')
+    for path in skills:
+        parts = re.fullmatch(rb'---\r?\n(.*?)\r?\n---\r?\n(.*)', bundle[path][0], re.S)
+        if parts is None:
+            raise ValueError(f'{path}: missing frontmatter')
+        name = re.search(rb'^name: *([^\r\n]*?) *\r?$', parts[1], re.M)
+        directory = path.split('/')[1]
+        if name is None or name[1].decode() != directory or not SKILL_NAME.fullmatch(directory) or len(directory) > 64:
+            raise ValueError(f'{path}: skill name must be lowercase kebab-case and match its directory')
+        if len(parts[2].strip()) > SKILL_BODY_BYTES:
+            raise ValueError(f'{path}: Antigravity requires a skill body within {SKILL_BODY_BYTES} bytes '
+                             'after frontmatter')
+
+
+def validate_openai_extension(portable: dict) -> dict:
+    extensions = portable.get('extensions', {})
+    if set(extensions) != {OPENAI_EXTENSION}:
+        raise ValueError(f'plugin.json: extensions must contain only {OPENAI_EXTENSION}')
+    if set(extensions[OPENAI_EXTENSION]) != {'interface'}:
+        raise ValueError(f'plugin.json: extensions.{OPENAI_EXTENSION} may declare only interface')
+    interface = extensions[OPENAI_EXTENSION]['interface']
+    if not isinstance(interface, dict) or set(interface) - OPENAI_INTERFACE_FIELDS:
+        raise ValueError('OpenAI interface contains unsupported fields')
     for key, limit in (('displayName', 30), ('shortDescription', 30),
                        ('longDescription', 4000), ('developerName', 80)):
-        if not isinstance(interface[key], str) or not 0 < len(interface[key]) <= limit:
+        if not isinstance(interface.get(key), str) or not 0 < len(interface[key]) <= limit:
             raise ValueError(f'OpenAI interface {key} must be 1–{limit} characters')
     capabilities = interface.get('capabilities', [])
     if (not isinstance(capabilities, list) or len(capabilities) > 20
             or any(not isinstance(item, str) or not 0 < len(item) <= 120 for item in capabilities)):
         raise ValueError('OpenAI interface supports at most 20 capabilities of 1–120 characters each')
+    for key in ('websiteURL', 'privacyPolicyURL', 'termsOfServiceURL'):
+        if key in interface and (not isinstance(interface[key], str)
+                                 or not re.fullmatch(r'https://\S{1,1016}', interface[key])):
+            raise ValueError(f'OpenAI interface {key} must be an HTTPS URL of at most 1024 characters')
+    if 'brandColor' in interface and not re.fullmatch(r'#[0-9A-Fa-f]{6}', str(interface['brandColor'])):
+        raise ValueError('OpenAI interface brandColor must be #RRGGBB')
+    return interface
+
+
+def validate_manifests(bundle: dict[str, tuple[bytes, int]], root: Path = ROOT) -> None:
+    files = set(bundle)
+    validate_plugin_root(files)
+    manifests = {}
     for manifest in MANIFEST_PATHS:
-        fields = json.loads(bundle[manifest][0])
+        if manifest not in bundle:
+            raise ValueError(f'missing plugin manifest: {manifest}')
+        manifests[manifest] = strict_json(bundle[manifest][0], manifest)
+    portable = manifests['plugin.json']
+    errors = schema_errors(portable, portable_schema(root))
+    if errors:
+        raise ValueError('plugin.json does not match the Agent Plugins 1.0.0 schema: ' + '; '.join(errors))
+    validate_openai_extension(portable)
+    validate_skills(bundle)
+    for manifest, fields in manifests.items():
         for field in (*IDENTITY_FIELDS, 'version'):
             if field == 'keywords' and manifest == '.cursor-plugin/plugin.json':
                 if field in fields:
                     raise ValueError(f'{manifest}: Cursor manifest must omit keywords')
-            elif fields.get(field) != portable[field]:
+            elif fields.get(field) != portable.get(field):
                 raise ValueError(f'{manifest}: identity field {field} differs from plugin.json')
         validate_manifest_fields(fields, files, manifest)
-    if json.loads(bundle['.codex-plugin/plugin.json'][0])['interface'] != interface:
-        raise ValueError('Codex interface differs from the portable OpenAI interface')
-    activation_files = files & {'.mcp.json', 'mcp.json', 'mcp_config.json', '.github/mcp.json', 'hooks.json',
-                                'hooks/hooks.json', 'com.github.copilot/hooks/hooks.json',
-                                'rules.json', 'agents.json', 'skills.json', 'sidecar.json', 'sidecars.json'}
-    activation_files |= {path for path in files if path.startswith(('rules/', 'agents/', 'sidecars/'))
-                         or (path.startswith('.antigravity-plugin/') and path != ANTIGRAVITY_MANIFEST)}
-    if activation_files:
-        raise ValueError('unexpected plugin activation files: ' + ', '.join(sorted(activation_files)))
+        unsupported = set(fields) - MANIFEST_FIELDS[manifest]
+        if unsupported:
+            raise ValueError(f'{manifest}: unsupported manifest fields: ' + ', '.join(sorted(unsupported)))
 
 
 def render(root: Path) -> dict[str, tuple[bytes, int]]:
@@ -235,7 +358,7 @@ def render(root: Path) -> dict[str, tuple[bytes, int]]:
                    'Follow the loaded workflow for this task, preserving repository instructions, '
                    'permission boundaries, and required approvals.\n\nTask: $ARGUMENTS\n')
         result['commands/' + verb + '.md'] = (content.encode(), 0o644)
-    validate_manifests(result)
+    validate_manifests(result, root)
     hashes = {name: {'sha256': hashlib.sha256(data).hexdigest(), 'mode': mode}
               for name, (data, mode) in sorted(result.items())}
     result[MARKER] = (encoded({'format': 1, 'generator': 'scripts/build-plugin.py',
