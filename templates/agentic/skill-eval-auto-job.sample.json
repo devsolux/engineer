@@ -21,7 +21,7 @@
   },
   "skill_bundle": {
     "source_root": ".",
-    "sha256": "6f35249668231bfd43804d8d9bd54cdfa0b14ba0bbf90ef14baa1ad18438b68b",
+    "sha256": "e3e83f40d094ae6b0799fde7cd77acc012e05d85b2ed223e953df523f80ecc35",
     "version": "1.5.0",
     "include": ["SKILL.md", "COMPAT.md", "agents", "commands", "references", "scripts", "templates"],
     "exclude_prefixes": ["scripts/capture-skill-eval.py", "scripts/test-skill-eval-capture", "scripts/validate-skill-eval-capture.py", "templates/agentic/host-capabilities", "templates/agentic/skill-eval", "templates/agentic/engineer-telemetry", "templates/fixtures/skill-eval"],

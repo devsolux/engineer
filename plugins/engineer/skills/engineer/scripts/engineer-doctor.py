@@ -14,7 +14,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from skill_hosts import ACTIVATION_FILES, HOST_PATHS, activation_paths, plugin_skill_dirs, select_hosts, skill_paths
+from skill_hosts import (ACTIVATION_FILES, HOST_PATHS, activation_paths, desktop_synced_skill_dirs, plugin_skill_dirs,
+                         select_hosts, skill_paths)
 
 VERSION = re.compile(r'^  version: "([^"]+)"$', re.MULTILINE)
 
@@ -97,6 +98,44 @@ def inspect_plugin(name: str, path: Path, version: str, skill_sha: str) -> dict[
     return item
 
 
+def version_key(value: str) -> tuple[int, ...] | None:
+    parts = value.split(".")
+    return tuple(int(part) for part in parts) if all(part.isdigit() for part in parts) else None
+
+
+def inspect_synced(path: Path, version: str, skill_sha: str) -> dict[str, Any]:
+    """A copy Claude desktop synced from claude.ai; desktop sessions can load it instead of the install."""
+    item: dict[str, Any] = {"host": "claude", "location": f"Claude desktop synced plugin: {path.parent.parent.name}",
+                            "present": True, "mode": "synced", "status": "invalid", "canonical_target": False,
+                            "profile_override": False, "older_than_installed": False}
+    try:
+        installed_version, installed_sha = skill_identity(path)
+    except (OSError, ValueError):
+        return item
+    item.update({"version": installed_version, "skill_sha256": installed_sha,
+                 "status": "current" if installed_version == version and installed_sha == skill_sha else "stale"})
+    return item
+
+
+def synced_warnings(installs: list[dict[str, Any]], synced: list[dict[str, Any]]) -> list[str]:
+    """Flag synced copies older than the Claude install they can shadow in desktop sessions."""
+    installed = [(version_key(item["version"]), item["version"]) for item in installs
+                 if item["host"] == "claude" and item.get("version") and version_key(item["version"])]
+    if not installed:
+        return []
+    newest_key, newest = max(installed)
+    warnings = []
+    for item in synced:
+        key = version_key(item.get("version", ""))
+        if key is not None and key < newest_key:
+            item["older_than_installed"] = True
+            name = item["location"].rsplit(": ", 1)[-1]
+            warnings.append(f"Claude desktop synced copy {name} is {item['version']}, older than the installed "
+                            f"{newest}; desktop sessions can load it instead. Update or remove it where it was "
+                            "synced from (for an upload, in claude.ai).")
+    return warnings
+
+
 def inspect_activation(name: str, home: Path | None) -> dict[str, Any]:
     relative_paths = ACTIVATION_FILES[name]
     paths = activation_paths(home)[name]
@@ -132,6 +171,11 @@ def build_report(root: Path, home: Path | None, hosts: str = "all", require_acti
             item["location"] = {"hermes": "$HERMES_HOME/skills/engineer",
                                 "claude": "$CLAUDE_CONFIG_DIR/skills/engineer",
                                 "opencode": "$XDG_CONFIG_HOME/opencode/skills/engineer"}[item["host"]]
+    # Synced desktop copies are optional, but a present one must match: it can shadow the install.
+    synced = ([inspect_synced(path, version, skill_sha) for path in desktop_synced_skill_dirs(home)]
+              if "claude" in selected else [])
+    warnings = synced_warnings(installs, synced)
+    installs += synced
     # Optional routing-rule files are an independent opt-in check, not skill discovery.
     activations = [inspect_activation(name, home) for name in selected] if require_activation else []
     healthy = bool(installs) and all(item["status"] == "current" for item in installs + activations)
@@ -142,6 +186,7 @@ def build_report(root: Path, home: Path | None, hosts: str = "all", require_acti
         "canonical": {"version": version, "skill_sha256": skill_sha, **git_identity(root)},
         "installations": installs,
         "activation_adapters": activations,
+        "warnings": warnings,
         "host_inventory": host_inventory(root),
         "evaluation": {
             "telemetry_ledger_present": telemetry.is_file(),
@@ -158,6 +203,7 @@ def build_report(root: Path, home: Path | None, hosts: str = "all", require_acti
             "Matching skill files prove installation identity, not host discovery or model selection behavior.",
             "CLI help capabilities do not prove effective authorization, sandbox, network, or behavior.",
             "API-key presence booleans do not prove validity, scope, budget, or permission to spend quota.",
+            "Claude desktop synced copies are located only in the macOS app layout; finding one does not show which copy a session loads.",
         ],
     }
 
@@ -169,7 +215,8 @@ def main() -> int:
     parser.add_argument("--hosts", default="all", help="all, auto, or comma-separated hosts")
     parser.add_argument("--require-activation", action="store_true", help="also require optional routing-rule files (install-host-activation.py)")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--strict", action="store_true", help="exit nonzero when any supported installation is missing, invalid, or stale")
+    parser.add_argument("--strict", action="store_true", help="exit nonzero when any supported installation is missing, invalid, or stale, "
+                        "or a synced Claude desktop copy is invalid or stale")
     args = parser.parse_args()
     try:
         report = build_report(args.root, args.home, args.hosts, args.require_activation)
@@ -185,6 +232,8 @@ def main() -> int:
             print(f"  {item['status']:<7} {item['host']:<8} {item['mode']:<7} {item['location']}")
         for item in report["activation_adapters"]:
             print(f"  {item['status']:<7} {item['host']:<8} routing {','.join(item['locations'])}")
+        for warning in report["warnings"]:
+            print(f"warning: {warning}")
         print(f"decision: {report['decision']}")
     return 1 if args.strict and report["decision"] != "healthy" else 0
 

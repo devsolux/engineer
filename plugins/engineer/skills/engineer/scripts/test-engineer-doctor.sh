@@ -36,6 +36,22 @@ fi
 
 rm -rf "$TMP/.gemini/skills/engineer"
 ln -s "$ROOT" "$TMP/.gemini/skills/engineer"
+
+SYNCED="$TMP/Library/Application Support/Claude/local-agent-mode-sessions/org/account/rpm/plugin_upload/skills/engineer"
+mkdir -p "$SYNCED"
+printf '%s\n' '---' 'name: engineer' 'metadata:' '  version: "0.0.0"' '---' >"$SYNCED/SKILL.md"
+if python3 "$DOCTOR" --root "$ROOT" --home "$TMP" --strict >"$TMP/synced.txt" 2>&1; then
+  echo "older Claude desktop synced copy unexpectedly passed strict doctor" >&2
+  exit 1
+fi
+grep -Fq 'warning: Claude desktop synced copy plugin_upload is 0.0.0, older than the installed' "$TMP/synced.txt"
+cp "$ROOT/SKILL.md" "$SYNCED/SKILL.md"
+python3 "$DOCTOR" --root "$ROOT" --home "$TMP" --strict >"$TMP/synced.txt"
+if grep -q '^warning:' "$TMP/synced.txt"; then
+  echo "current Claude desktop synced copy produced a warning" >&2
+  exit 1
+fi
+rm -rf "$TMP/Library"
 rm "$TMP/.cursor/rules/engineer-auto.mdc"
 if python3 "$DOCTOR" --root "$ROOT" --home "$TMP" --strict --require-activation >/dev/null 2>&1; then
   echo "missing activation adapter unexpectedly passed strict doctor" >&2

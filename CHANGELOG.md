@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/); the single release version lives in
 `SKILL.md` metadata.
 
+## Unreleased
+
+- `engineer-doctor` now finds copies of Engineer that Claude desktop synced from
+  claude.ai, such as an uploaded plugin, and reports them with mode `synced`
+  when `claude` is checked. It warns when such a copy is older than the
+  installed version, because desktop sessions can load it instead, and
+  `--strict` fails on a stale or invalid copy. It locates only `SKILL.md` and
+  does not read the app's manifests or session files.
+
 ## 1.5.0 — 2026-12-15
 
 - Add `make dist`, which builds the installable plugin ZIP and the local DeepSeek

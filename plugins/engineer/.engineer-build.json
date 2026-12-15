@@ -12,7 +12,7 @@
       "mode": 420
     },
     "LICENSE": {
-      "sha256": "1b27293f1fa43edad3840ee0ac38ea8de030f04ac58760002efa8f8475d4ac15",
+      "sha256": "c1ba6b9a634e53239031907e8af230a1b1f4ba29ff94ad4a8c3ee0a9ba6308aa",
       "mode": 420
     },
     "README.md": {
@@ -232,7 +232,7 @@
       "mode": 420
     },
     "skills/engineer/LICENSE": {
-      "sha256": "1b27293f1fa43edad3840ee0ac38ea8de030f04ac58760002efa8f8475d4ac15",
+      "sha256": "c1ba6b9a634e53239031907e8af230a1b1f4ba29ff94ad4a8c3ee0a9ba6308aa",
       "mode": 420
     },
     "skills/engineer/SECURITY.md": {
@@ -324,7 +324,7 @@
       "mode": 420
     },
     "skills/engineer/commands/engineer-doctor.md": {
-      "sha256": "732311b2c0c28c58e4e4a3f5fd45a81e6b1b1ca0d1248c7776216e0605f57464",
+      "sha256": "1e2658dcc68a847dde4703b6004014f01b94c636fdb0f1676d4cc5c7ff65d607",
       "mode": 420
     },
     "skills/engineer/commands/engineer-enforce.md": {
@@ -560,11 +560,11 @@
       "mode": 420
     },
     "skills/engineer/docs/verification-2026-12-15-multi-host.md": {
-      "sha256": "8d41b95bb7fbc7dde46481a872cf57895e026bdcbcf1beeffedf2207e98621dd",
+      "sha256": "c0a9a2965959db40e2f39171c533d1c5a72770cf1d2fbe6512940dda79f5097e",
       "mode": 420
     },
     "skills/engineer/references/MANIFEST.md": {
-      "sha256": "296042b48845f2204d8d652b31666e111615f41b85f78713aaa6593bac36e833",
+      "sha256": "00eecd5dff72e1b5fdbec747822999663665c0e8973d835147a0c035212c0465",
       "mode": 420
     },
     "skills/engineer/references/agent-incident-response.md": {
@@ -728,7 +728,7 @@
       "mode": 420
     },
     "skills/engineer/references/coding-agent-hosts.md": {
-      "sha256": "4798e303e33026bf008284c884bdaeaad4dad09aa1b38f3a7d12807830536122",
+      "sha256": "28471398e6cdd899c88df3a430fcb65f310e9456efa7ddc9a1d39939a0897cd7",
       "mode": 420
     },
     "skills/engineer/references/coding-principles.md": {
@@ -1108,7 +1108,7 @@
       "mode": 493
     },
     "skills/engineer/scripts/engineer-doctor.py": {
-      "sha256": "e33cd7b8cde4142285a8b45cca46c764c3dc6a6301bf501921bb809a7fb23efd",
+      "sha256": "357f8acfdadbf0a2e3563cdceb3e0a564fafc09aa015bd7f849b25a05b795dd1",
       "mode": 493
     },
     "skills/engineer/scripts/engineer-health.sh": {
@@ -1292,7 +1292,7 @@
       "mode": 493
     },
     "skills/engineer/scripts/skill_hosts.py": {
-      "sha256": "bc9c071de66e3aeb3915b6010f72bc4cc68e3a6de66454251a2674abfa37ec62",
+      "sha256": "15a118037975a49d463a08002ab1448fd9c6b7e3a85ff447d8d44c3dc5fb0e01",
       "mode": 420
     },
     "skills/engineer/scripts/summarize-engineer-telemetry.py": {
@@ -1360,7 +1360,7 @@
       "mode": 493
     },
     "skills/engineer/scripts/test-engineer-doctor.sh": {
-      "sha256": "f650626c854a078fa4c2072737453946f63d40478fa70e3e95e1c211d25d0822",
+      "sha256": "51fa5996d3c7edec3ea9e39489f6af21b66af55c6df5da65e9d5799acb24b780",
       "mode": 493
     },
     "skills/engineer/scripts/test-engineer-telemetry.sh": {
@@ -1412,7 +1412,7 @@
       "mode": 493
     },
     "skills/engineer/scripts/test-native-skills.py": {
-      "sha256": "07108e814d14ba94caf48fb3f2db0e17d8f21f9ff26c935900213581d92dd60e",
+      "sha256": "cdc4bd2182940fcbfcb9d71a01a83d00b74448361a1294d60dffa9b0d5979123",
       "mode": 420
     },
     "skills/engineer/scripts/test-optimization-run.sh": {
@@ -1892,11 +1892,11 @@
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-auto-job.sample.json": {
-      "sha256": "686dbccb7541808d18338381165001311079ecbedee7fb4a23fdd70ff82d2033",
+      "sha256": "be371511e19a26222c889fb3b6f2ce075ad12df52207f2dacdf6950810def13f",
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-capture.sample.json": {
-      "sha256": "81a2d9e6bcf2b899281b8a9c1c900fbe5ce08d3f1f2ac556de15ae4eeacd53df",
+      "sha256": "92f3ff3a25ed1f1d843be83a897f9e0918d964f21bf1f37930cea7a99dafc96f",
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-comparison.sample.json": {
@@ -1904,11 +1904,11 @@
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-grade.sample.json": {
-      "sha256": "21599caa13bd5833a215a60feb0354891bf14c254d44a63844977da806b31afa",
+      "sha256": "3a63225fb0b92f128b62dd5e0f9a74e0f5f5b6b8abe1c9934aef0ac56f596ad4",
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-job.sample.json": {
-      "sha256": "cc559811c9e5d31bd06d0444d31b3e0adae08a5c62bd90e36151bfe64f844529",
+      "sha256": "db09f1e778454c82c92e7bae375a0d15e4c6bdab2d679b895a79c59d66394e9b",
       "mode": 420
     },
     "skills/engineer/templates/agentic/skill-eval-oracle.sample.json": {

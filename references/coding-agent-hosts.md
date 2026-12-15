@@ -68,7 +68,11 @@ python3 scripts/engineer-doctor.py --json --strict
 ```
 
 Doctor compares installed `SKILL.md` version and SHA-256 with the canonical checkout,
-distinguishes copy/symlink/missing/stale state, and records git identity. Select the
+distinguishes copy/symlink/missing/stale state, and records git identity. With `claude`
+selected it also reports Claude desktop's synced plugin copies (mode `synced`, macOS
+layout) and warns when one is older than the installed version: desktop sessions can
+load that copy instead. Doctor locates only their `SKILL.md`; it does not read the
+app's manifests or session files. Select the
 hosts you use with `--hosts codex,claude,grok,hermes,cursor`. Profile paths follow the
 same resolver as installation. Native checks do not require global instruction or
 memory edits; `--require-activation` separately checks optional routing-rule files.

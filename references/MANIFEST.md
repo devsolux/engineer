@@ -255,7 +255,7 @@ Agents: prefer this manifest over bulk-loading `docs/`.
 | `scripts/test-engineer-telemetry.sh` | Telemetry privacy, derivation, validation, and summary adversarial fixtures |
 | `scripts/capture-host-capabilities.py` | Secret-safe installed Codex, Claude, Grok, Hermes, and Portage surface inventory |
 | `scripts/engineer-doctor.py` | Cross-host installed version/hash/mode, host inventory, and eval-readiness report |
-| `scripts/test-engineer-doctor.sh` | Current, missing, stale, copy/symlink, and privacy fixtures for doctor |
+| `scripts/test-engineer-doctor.sh` | Current, missing, stale, copy/symlink, synced desktop copy, and privacy fixtures for doctor |
 | `scripts/validate-host-capabilities.py` | Strict host identity, capability vocabulary, hash, context, limitation, and inventory-only validator |
 | `scripts/test-host-capabilities.sh` | Host spoofing, capability, path, leakage, limitation, and false-authorization fixtures |
 | `scripts/engineer-output-gate.sh` | Resolve unmachined and scan human-facing text/UI |

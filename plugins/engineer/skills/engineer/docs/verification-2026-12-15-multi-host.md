@@ -164,6 +164,26 @@ session was restarted and no model call exercised the installed skills. The 1.3.
 and 1.4.1 cache directories remain. Codex is not available on this machine, so
 there was no Codex install.
 
+## Claude desktop synced copies
+
+After the update, `/engineer:doctor` in a Claude desktop session resolved to an
+Engineer 1.3.0 copy uploaded to the claude.ai account in October, not to the
+installed 1.5.0. The desktop app keeps synced plugins in
+`~/Library/Application Support/Claude/local-agent-mode-sessions/<org>/<account>/rpm/plugin_<id>/`,
+next to a `manifest.json` that records each plugin's marketplace. This upload has
+no upstream repository, so it does not update from GitHub. The CLI's
+`claude plugin list` reported the local install as taking precedence over the
+synced copy, but this desktop session loaded the synced copy.
+
+The doctor did not look there and reported the Claude install as current.
+`engineer-doctor` now lists these copies with mode `synced` when `claude` is
+checked, warns when one is older than the installed version, and fails
+`--strict` on a stale or invalid copy. It locates only each copy's `SKILL.md`.
+New fixtures in `scripts/test-native-skills.py` and
+`scripts/test-engineer-doctor.sh` fail against the previous doctor and pass now.
+Only the macOS layout was observed; Windows and Linux desktop paths are not
+covered.
+
 ## Not verified
 
 - Apart from the Claude Code update recorded above, no host installed or loaded

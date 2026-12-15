@@ -4,6 +4,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -156,6 +157,49 @@ class NativeSkillsTests(unittest.TestCase):
             self.assertEqual(report["decision"], "healthy")
             self.assertEqual(report["installations"][0]["mode"], "plugin")
             self.assertIn("1.10.0", report["installations"][0]["location"])
+
+    def test_doctor_reports_claude_desktop_synced_copies(self):
+        spec = importlib.util.spec_from_file_location("doctor", ROOT / "scripts/engineer-doctor.py")
+        doctor = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doctor)
+        canonical = (ROOT / "SKILL.md").read_text()
+        old = '---\nname: engineer\nmetadata:\n  version: "0.0.1"\n---\n'
+        installed = self.home / ".claude/plugins/cache/devsolux-engineer/engineer/1.10.0/skills/engineer"
+        installed.mkdir(parents=True)
+        (installed / "SKILL.md").write_text(canonical)
+        rpm = self.home / "Library/Application Support/Claude/local-agent-mode-sessions/org/account/rpm"
+        synced = rpm / "plugin_upload/skills/engineer"
+        synced.mkdir(parents=True)
+        (synced / "SKILL.md").write_text(old)
+        (rpm / "plugin_other/skills/engineering").mkdir(parents=True)
+        (rpm / "plugin_other/skills/engineering/SKILL.md").write_text(old)
+        (rpm / "manifest.json").write_text("not json: the doctor must not read app state")
+        with patch.object(doctor, "host_inventory", return_value={"available": False, "hosts": []}):
+            report = doctor.build_report(ROOT, self.home, "claude")
+            self.assertEqual(report["decision"], "repair_required")
+            plugin, copy = report["installations"]
+            self.assertEqual((plugin["mode"], plugin["status"]), ("plugin", "current"))
+            self.assertEqual((copy["host"], copy["mode"], copy["status"], copy["version"]),
+                             ("claude", "synced", "stale", "0.0.1"))
+            self.assertTrue(copy["older_than_installed"])
+            self.assertEqual(copy["location"], "Claude desktop synced plugin: plugin_upload")
+            self.assertNotIn("org", copy["location"])
+            self.assertEqual(len(report["warnings"]), 1)
+            self.assertIn("plugin_upload is 0.0.1, older than the installed", report["warnings"][0])
+            # Another host's check does not depend on Claude desktop.
+            self.assertEqual(doctor.build_report(ROOT, self.home, "gemini")["warnings"], [])
+            self.assertEqual(len(doctor.build_report(ROOT, self.home, "gemini")["installations"]), 1)
+            (synced / "SKILL.md").write_text("no version")
+            copy = doctor.build_report(ROOT, self.home, "claude")["installations"][1]
+            self.assertEqual((copy["status"], copy["older_than_installed"]), ("invalid", False))
+            (synced / "SKILL.md").write_text(canonical)
+            report = doctor.build_report(ROOT, self.home, "claude")
+            self.assertEqual(report["decision"], "healthy")
+            self.assertEqual((report["installations"][1]["status"], report["warnings"]), ("current", []))
+            # A link is not followed out of the app's folder.
+            shutil.rmtree(synced)
+            synced.symlink_to(ROOT)
+            self.assertEqual(len(doctor.build_report(ROOT, self.home, "claude")["installations"]), 1)
 
 
 if __name__ == "__main__":

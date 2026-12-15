@@ -91,6 +91,31 @@ def plugin_skill_dirs(home: Path | None = None) -> dict[str, list[Path]]:
     return found
 
 
+# Claude desktop keeps copies of plugins synced from claude.ai (including account uploads)
+# outside the CLI plugin cache: <org>/<account>/rpm/plugin_<id>/ (macOS layout).
+DESKTOP_SYNC_ROOT = Path("Library/Application Support/Claude/local-agent-mode-sessions")
+
+
+def desktop_synced_skill_dirs(home: Path | None = None) -> list[Path]:
+    """Engineer skills in Claude desktop's synced plugin folders.
+
+    Only skill directories are located; the app's manifests and session files are not read.
+    """
+    base = (home or Path.home()) / DESKTOP_SYNC_ROOT
+    found: list[Path] = []
+    try:
+        folders = sorted(path for path in base.glob("*/*/rpm") if path.is_dir() and not path.is_symlink())
+        for folder in folders:
+            for plugin in sorted(folder.iterdir()):
+                skill = plugin / "skills/engineer"
+                if (plugin.name.startswith("plugin_") and not plugin.is_symlink()
+                        and not skill.is_symlink() and (skill / "SKILL.md").is_file()):
+                    found.append(skill)
+    except OSError:
+        return found
+    return found
+
+
 def select_hosts(value: str, paths: dict[str, Path], detect_binaries: bool = True) -> tuple[str, ...]:
     if value == "all":
         return tuple(paths)
