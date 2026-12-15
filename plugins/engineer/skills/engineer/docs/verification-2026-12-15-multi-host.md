@@ -192,6 +192,21 @@ toolchain as 1.5.0, again with the existing TypeScript 5.8.3 compiler on `PATH`:
 220 static eval scenarios, 57 of 57 offline suites, no bundle drift, no leaks in
 24 commits, and no vulnerabilities in `requirements-dev.txt`.
 
+## Release 1.5.1 publication
+
+| Step | Result |
+|---|---|
+| Commit and push | `4b41e9f` ("Release Engineer 1.5.1") pushed to `origin/main` from `1765194`. |
+| `make dist` | `engineer-1.5.1-plugin.zip`: 531 sorted entries, no symlinks, version 1.5.1 in all three manifests, SHA-256 `79e5b3c56ae1aa80cfc6ab7b9c2112b2d76b68e73352ddb9dfbfe183df81d288`. |
+| `make release` | Exit 0. `make release-check` passed again (57 of 57 offline suites, no leaks), and the rebuilt ZIP matched the reviewed one byte for byte. |
+| GitHub release | "Engineer 1.5.1", published 2026-12-15T15:49:51Z, marked Latest, not a draft or prerelease: https://github.com/devsolux/engineer/releases/tag/v1.5.1 |
+| Tag | `git ls-remote --tags origin` lists `v1.5.1` at `4b41e9f3798e1c9363768d2704b24e53e8d9401a`. |
+| Assets | `engineer-1.5.1-plugin.zip` (1,244,592 bytes) and its `.sha256` sidecar. GitHub's asset digest and a fresh download both match the reviewed SHA-256. |
+
+The DeepSeek Harness tarball (`devsolux-engineer-1.5.1.tgz`, SHA-256
+`7b991d214f07cfa19ee96644a0a73c8e56c28624cd9172293bd401a86fc81f2f`) was built
+locally and not uploaded. No host installed 1.5.1.
+
 ## Not verified
 
 - Apart from the Claude Code update recorded above, no host installed or loaded
