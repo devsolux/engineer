@@ -25,9 +25,11 @@ by branch pushes, pull requests, schedules, or Dependabot; `make check` rejects
 them. Run `make hooks` once so the pre-push hook runs `make ci` and
 `make security` before anything reaches GitHub.
 
-Review generated diffs and the SHA-256 output. Keep release version in SKILL.md
-metadata and synchronize documentation headers. Reference modules carry
-`Last verified` and `Review cadence`: monthly only for host-version modules,
+Review generated diffs and the SHA-256 output. Record user-visible changes in
+[CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`, grouped by the Keep a
+Changelog change types; `make check` validates the format. Keep release version
+in SKILL.md metadata and synchronize documentation headers. Reference modules
+carry `Last verified` and `Review cadence`: monthly only for host-version modules,
 6 months for version-insensitive ones, 2–3 months otherwise; a lapsed module is
 re-verified or recorded as past-due in the release ledger, never redated blind
 (`python3 scripts/report-module-currency.py`). Avoid floating executable

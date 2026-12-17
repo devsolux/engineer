@@ -12,6 +12,11 @@ any remaining workflow.
 `scripts/check-workflow-policy.py` (part of `make validate`) keeps GitHub Actions
 release-only: tag-push or manual triggers, read-only default permissions, a
 concurrency group, and full-SHA action pins; no Dependabot configuration.
+`scripts/check-changelog.py` (also part of `make validate`) holds `CHANGELOG.md`
+to Keep a Changelog 1.1.0: an `[Unreleased]` section first, bracketed and dated
+release headings newest first, the six change types in order, compare links, and
+a newest release equal to the `SKILL.md` version. `make release` reads its notes
+through the same script.
 
 `make test` discovers every `scripts/test-*.sh` and `scripts/test-*.py`. Each suite
 runs in an isolated copy of the source. Logs and a machine-readable summary go to

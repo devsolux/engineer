@@ -1,8 +1,12 @@
 # Release procedure
 
 1. Review source changes, threat boundaries, and dependency evidence. Update the
-   single `SKILL.md` version, `CHANGELOG.md`, and the version headers in
-   `docs/README.md` and `docs/modules.md`. Do not redate research notes without
+   single `SKILL.md` version and the version headers in `docs/README.md` and
+   `docs/modules.md`. In `CHANGELOG.md` (Keep a Changelog 1.1.0), move the
+   `[Unreleased]` entries under a new `## [<version>] - <YYYY-MM-DD>` heading,
+   add its `[<version>]` compare link, and point `[Unreleased]` at the new tag.
+   `make validate` runs `scripts/check-changelog.py`, which fails unless the
+   newest release matches `SKILL.md`. Do not redate research notes without
    rechecking their sources. Run `python3 scripts/report-module-currency.py`: every
    module past its review cadence is re-verified against primary sources (then redated)
    or listed as past-due in the dated verification ledger — never redated blind.
@@ -23,10 +27,11 @@
    - later changes: `make github-push GITHUB_COMMIT_MSG='…'`, which commits and
      pushes `main`;
    - tagged release: `make release`. It requires a clean `main` equal to
-     `origin/main`, a `## <version>` CHANGELOG section, and no existing
-     `v<version>` release. It reruns `make release-check`, rebuilds `dist/`,
-     stops unless the rebuilt ZIP matches the reviewed one byte for byte, and then
-     uploads the ZIP and its checksum with the CHANGELOG section as notes.
+     `origin/main`, a `## [<version>] - <date>` CHANGELOG section, an empty
+     `[Unreleased]` section, and no existing `v<version>` release. It reruns
+     `make release-check`, rebuilds `dist/`, stops unless the rebuilt ZIP
+     matches the reviewed one byte for byte, and then uploads the ZIP and its
+     checksum with the CHANGELOG section as notes.
 7. After publishing, install from GitHub with the commands in the README and
    confirm both hosts resolve `engineer@devsolux-engineer` at the new version, and
    that `git ls-remote --tags origin` lists `v<version>`; record both in the ledger.

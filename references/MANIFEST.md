@@ -448,5 +448,6 @@ These tools belong to the source repository, not a separate runtime service.
 | `build-plugin.py` | Reproducible shared bundle, host metadata, ZIP and drift checks |
 | `run-tests.py` | Discover all offline shell/Python suites in isolated source copies |
 | `check-source.py` | Source syntax, core links, and marketplace identity |
+| `check-changelog.py` | Keep a Changelog format, compare links, version match with `SKILL.md`; release notes for `make release` |
 | `report-module-currency.py` | Reference-module review-cadence report: past due, missing header or cadence; never redates |
 | `clean-build.py` | Scoped cleanup of disposable build output |

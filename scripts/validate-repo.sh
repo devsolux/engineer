@@ -432,6 +432,13 @@ else
   while IFS= read -r line; do fail "$line"; done <<< "$POLICY_OUT"
 fi
 
+# CHANGELOG.md follows Keep a Changelog, and its newest release is the SKILL.md version.
+if CHANGELOG_OUT="$(python3 scripts/check-changelog.py 2>&1)"; then
+  pass "$CHANGELOG_OUT"
+else
+  while IFS= read -r line; do fail "$line"; done <<< "$CHANGELOG_OUT"
+fi
+
 # Inventory executables (informational)
 EXE_LIST=$(find scripts -type f \( -perm -111 -o -name '*.sh' \) 2>/dev/null | sort || true)
 if [[ -n "$EXE_LIST" ]]; then

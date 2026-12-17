@@ -25,14 +25,20 @@ a dated source ledger. State unavailable tools and unexecuted host tests honestl
 
 ## Releases
 
+CHANGELOG.md follows Keep a Changelog 1.1.0. Record user-visible changes under
+`## [Unreleased]`, grouped as Added, Changed, Deprecated, Removed, Fixed, or
+Security; `make validate` checks the format with `scripts/check-changelog.py`.
+
 Cut a release only when explicitly asked, and only from `main`. A new release
-needs a new version: bump `metadata.version` in SKILL.md, move the CHANGELOG
-entries under `## <version> — <date>`, and update the version headers in
+needs a new version: bump `metadata.version` in SKILL.md, move the
+`[Unreleased]` entries under `## [<version>] - <YYYY-MM-DD>`, add its compare
+link and point `[Unreleased]` at the new tag, and update the version headers in
 `docs/README.md` and `docs/modules.md`. Run `make fixtures` and `make build`, then
 `make dist`, and review the ZIP in `dist/` **before** `make release`. Commit and
 push `main` next. `make release` then runs `make release-check`, rebuilds
 `dist/`, and requires the rebuilt ZIP to match the reviewed one byte for byte.
 Only then does it upload the plugin ZIP and its checksum to the GitHub release
 `v<version>`. It refuses a missing or modified ZIP, a dirty tree, an unpushed
-HEAD, a missing CHANGELOG section, or an existing release. Never upload release
-assets by hand or bypass these checks. Record the release in a dated ledger.
+HEAD, a missing CHANGELOG section, `[Unreleased]` entries, or an existing
+release. Never upload release assets by hand or bypass these checks. Record the
+release in a dated ledger.

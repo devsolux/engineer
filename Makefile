@@ -306,8 +306,7 @@ release: ## Explicit publication after make dist: gates, rebuild match, tag v<ve
 	@git fetch --quiet origin main
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "error: HEAD is not origin/main; push main before releasing" >&2; exit 1; }
 	@if gh release view "v$(VERSION)" --repo "$(GITHUB_REPO)" >/dev/null 2>&1; then echo "error: release v$(VERSION) exists; bump metadata.version in SKILL.md" >&2; exit 1; fi
-	@awk -v heading="## $(VERSION) " 'index($$0, heading) == 1 {on = 1; next} on && /^## / {exit} on {print}' CHANGELOG.md > "$(RELEASE_NOTES)"
-	@grep -q '[^[:space:]]' "$(RELEASE_NOTES)" || { echo "error: CHANGELOG.md has no '## $(VERSION) ' section" >&2; exit 1; }
+	@"$(PYTHON)" scripts/check-changelog.py --notes "$(VERSION)" > "$(RELEASE_NOTES)"
 	@printf '\nInstall in Claude Code: `claude plugin marketplace add https://github.com/%s`, then `claude plugin install %s`. Other hosts: README.md#installation.\n' "$(GITHUB_REPO)" "$(PLUGIN)" >> "$(RELEASE_NOTES)"
 	@REVIEWED=$$(cat "$(DIST_ZIP).sha256"); \
 	$(MAKE) --no-print-directory release-check; \

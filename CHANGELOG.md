@@ -1,10 +1,30 @@
 # Changelog
 
-All notable changes to this project are documented here. The project follows
-[Semantic Versioning](https://semver.org/); the single release version lives in
-`SKILL.md` metadata.
+All notable changes to this project will be documented in this file.
 
-## 1.5.1 — 2026-12-15
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `scripts/check-changelog.py`, run by `make validate`, checks this file against
+  Keep a Changelog: an `[Unreleased]` section first, `## [<version>] - <date>`
+  headings in descending order, the six change types in their standard order,
+  and a compare link for every version. The newest release must match the
+  `SKILL.md` version.
+
+### Changed
+
+- `CHANGELOG.md` follows Keep a Changelog 1.1.0. Existing entries keep their text,
+  grouped under change types, with bracketed version headings and compare links.
+- `make release` takes its notes from the `## [<version>] - <date>` section and
+  refuses to run while `[Unreleased]` still has entries.
+
+## [1.5.1] - 2026-12-15
+
+### Added
 
 - `engineer-doctor` now finds copies of Engineer that Claude desktop synced from
   claude.ai, such as an uploaded plugin, and reports them with mode `synced`
@@ -13,68 +33,103 @@ All notable changes to this project are documented here. The project follows
   `--strict` fails on a stale or invalid copy. It locates only `SKILL.md` and
   does not read the app's manifests or session files.
 
-## 1.5.0 — 2026-12-15
+## [1.5.0] - 2026-12-15
+
+### Added
 
 - Add `make dist`, which builds the installable plugin ZIP and the local DeepSeek
   Harness tarball with SHA-256 sidecars, and `make release`, which publishes the
   reviewed ZIP as GitHub release `v<version>`. `make release` refuses to run
   without a `make dist` ZIP, from a dirty or unpushed `main`, without a CHANGELOG
   section, or when the release exists. It also stops if the post-gate rebuild
-  differs from the reviewed ZIP. These replace `make package` and
-  `make github-release`.
+  differs from the reviewed ZIP.
 - Add `CLAUDE.md`, which imports `AGENTS.md`, and a release section in
   `AGENTS.md`.
-- Run CI locally and keep GitHub Actions for releases only. Remove the CI-only
-  `validate.yml` workflow; `make ci` runs the same check, test, and bundle-drift
-  gates on the maintainer's host.
 - Add `make security` (gitleaks over every commit, trivy against the
   cached DB, actionlint and zizmor) and `make audit`, which refreshes the trivy DB
-  over the network first. `make release-check` now includes `make security`.
+  over the network first.
 - Add a pre-commit configuration with only local hooks: gitleaks and `make lint`
   before each commit; `make ci` and `make security` before each push. `make hooks`
   installs them.
 - Add an opt-in launchd agent (`make schedule-audit`) for a daily local audit
   instead of scheduled workflows.
+- Check the portable manifest offline against the pinned official schema
+  (`packaging/schemas/`), reject duplicate JSON keys, and allow only reviewed
+  plugin-root entries, so a new manifest, MCP server, hook, rule, agent, or
+  `bin/` directory fails the build until it is approved.
+
+### Changed
+
+- Run CI locally and keep GitHub Actions for releases only. `make ci` runs the
+  check, test, and bundle-drift gates on the maintainer's host.
+- `make release-check` now includes `make security`.
 - `make validate` now rejects workflows triggered by branch pushes, pull requests,
   schedules, or other events. It also rejects workflows that lack read-only default
   permissions or a concurrency group, workflows with actions not pinned to a full
   SHA, and any Dependabot configuration.
 - Package for current host contracts only. Codex, Antigravity, Copilot CLI, and
-  VS Code now read the portable Agent Plugins 1.0.0 root `plugin.json`; the
-  generated `.codex-plugin/`, `.antigravity-plugin/`, and `.plugin/` manifests
-  are removed. Codex presentation settings stay inline under
-  `extensions.com.openai`. Antigravity no longer shows the overlay's
-  "Engineer" display name and logo, which only its marketplace uses.
-- Check the portable manifest offline against the pinned official schema
-  (`packaging/schemas/`), reject duplicate JSON keys, and allow only reviewed
-  plugin-root entries, so a new manifest, MCP server, hook, rule, agent, or
-  `bin/` directory fails the build until it is approved.
-- Target DeepSeek Harness Desktop `0.3.0-rc.1` and `0.3.0-rc.2`. The superseded
-  `0.2.2-rc.5` and `0.2.3-alpha.4` prereleases are no longer accepted.
-- Remove the tracked `.vscode/settings.json`; its `chat.agentSkillsLocations`
-  setting is deprecated. VS Code installs Engineer as an agent plugin instead.
+  VS Code now read the portable Agent Plugins 1.0.0 root `plugin.json`. Codex
+  presentation settings stay inline under `extensions.com.openai`.
+- Target DeepSeek Harness Desktop `0.3.0-rc.1` and `0.3.0-rc.2`.
 
-## 1.4.1 — 2026-12-07
+### Removed
+
+- `make package` and `make github-release`, replaced by `make dist` and
+  `make release`.
+- The CI-only `validate.yml` workflow; `make ci` runs the same gates locally.
+- The generated `.codex-plugin/`, `.antigravity-plugin/`, and `.plugin/`
+  manifests. Antigravity no longer shows the overlay's "Engineer" display name
+  and logo, which only its marketplace uses.
+- Support for the superseded DeepSeek Harness Desktop `0.2.2-rc.5` and
+  `0.2.3-alpha.4` prereleases.
+- The tracked `.vscode/settings.json`; its `chat.agentSkillsLocations` setting
+  is deprecated. VS Code installs Engineer as an agent plugin instead.
+
+## [1.4.1] - 2026-12-07
+
+### Added
 
 - Add a native Antigravity CLI manifest that discovers the shared Engineer skill.
-  Keep the canonical skill body within Antigravity's load limit by moving detailed
-  routing and examples into a shared reference.
 - Build a local DeepSeek Harness Desktop tarball that mounts the bundled skill
   through the host's built-in filesystem provider.
 - Document installation and the verification level for each host.
 
-## 1.4.0 — 2026-12-07
+### Changed
+
+- Keep the canonical skill body within Antigravity's load limit by moving detailed
+  routing and examples into a shared reference.
+
+## [1.4.0] - 2026-12-07
+
+### Added
 
 - Generate the portable and Copilot CLI manifests from identical bytes alongside
   the Claude, Codex, and Cursor manifests. All three catalogs point to the same
   plugin and use its description.
 - Add VS Code and Windsurf workspace pointers to the bundled Engineer skill,
   with offline checks for catalog drift, manifest paths, and host activation.
+
+### Changed
+
 - Update the fixture dependency to PyYAML 6.0.4 and pin GitHub Actions to
   setup-python v7.1.0 and setup-node v7.2.0. Keep TypeScript 5.8.3 as the
   compatibility baseline alongside 7.0.2.
 
-## 1.3.1 — 2026-11-05
+## [1.3.1] - 2026-11-05
+
+### Changed
+
+- Receipts record a null `description_sha256` or `output_schema_sha256` when the tool omits that
+  field; a null digest for a field the tool has, or a stale digest for one it dropped, is gated.
+  A tool without `outputSchema` must record `output_validated: false`. Receipt keys are unchanged.
+- New gates for what the newly accepted tool keys make visible: annotations that contradict the reviewed risk (a
+  read-only claim on a mutating tool, or a destructive one on a read tool), any non-local `$ref`, a
+  schema that constrains nothing, icons that are not HTTPS or Base64 image data, task-augmented
+  execution without its own review, and `x-mcp-header` violations on 2026-07-28 Streamable HTTP.
+  Unknown tool keys stay refused, and `{ "type": "object" }` remains spec-valid but gated.
+- `references/mcp-security.md` states which rules are the spec's and which are local admission
+  policy. Sources and results are in `docs/verification-2026-11-05-mcp-tools.md`.
+- `SECURITY.md` marks 1.2.x unsupported now that 1.3.0 is published.
 
 ### Fixed
 
@@ -93,21 +148,7 @@ All notable changes to this project are documented here. The project follows
   of a listed tool are now read as declarations. Everything else is still scanned, including the
   values under those names, and the same shapes elsewhere in a transcript stay rejected.
 
-### Changed
-
-- Receipts record a null `description_sha256` or `output_schema_sha256` when the tool omits that
-  field; a null digest for a field the tool has, or a stale digest for one it dropped, is gated.
-  A tool without `outputSchema` must record `output_validated: false`. Receipt keys are unchanged.
-- New gates for what these keys make visible: annotations that contradict the reviewed risk (a
-  read-only claim on a mutating tool, or a destructive one on a read tool), any non-local `$ref`, a
-  schema that constrains nothing, icons that are not HTTPS or Base64 image data, task-augmented
-  execution without its own review, and `x-mcp-header` violations on 2026-07-28 Streamable HTTP.
-  Unknown tool keys stay refused, and `{ "type": "object" }` remains spec-valid but gated.
-- `references/mcp-security.md` states which rules are the spec's and which are local admission
-  policy. Sources and results are in `docs/verification-2026-11-05-mcp-tools.md`.
-- `SECURITY.md` marks 1.2.x unsupported now that 1.3.0 is published.
-
-## 1.3.0 — 2026-10-26
+## [1.3.0] - 2026-10-26
 
 ### Added
 
@@ -144,7 +185,7 @@ All notable changes to this project are documented here. The project follows
   `coding-principles.md`, `project-detect.md` and `enforcement-rules.md` cross-link the modules
   and the lint template.
 
-## 1.2.0 — 2026-10-22
+## [1.2.0] - 2026-10-22
 
 ### Added
 
@@ -245,7 +286,7 @@ All notable changes to this project are documented here. The project follows
   2026-10-01, and that Next 15's 2026-10-21 end date follows from the support policy's
   two-year window.
 
-## 1.1.0 — 2026-10-22
+## [1.1.0] - 2026-10-22
 
 ### Added
 
@@ -325,11 +366,11 @@ All notable changes to this project are documented here. The project follows
 - `compile-mcp-transcript.py` rejected a non-object JSON-RPC `result` with a Python traceback;
   it now reports `captured result invalid: <method>` (regression case in `test-mcp-transcript.sh`).
 
-## 1.0.0 — 2026-10-11
+## [1.0.0] - 2026-10-11
 
-Initial public release.
+### Added
 
-- `engineer` skill: a progressive-disclosure router (`SKILL.md`) over 108 reference
+- Initial public release of the `engineer` skill: a progressive-disclosure router (`SKILL.md`) over 108 reference
   modules and 51 task workflows covering planning, auditing, building, fixing,
   refactoring, design, security, testing, research, and shipping.
 - Plugin distribution from the public `devsolux/engineer` repository: Claude Code
@@ -348,3 +389,14 @@ Initial public release.
   marketplaces, with receipt-owned uninstall.
 - Explicit publishing targets: `make release-check`, `make github-bootstrap`
   (public repository), and `make github-release`.
+
+[Unreleased]: https://github.com/devsolux/engineer/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/devsolux/engineer/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/devsolux/engineer/compare/v1.4.1...v1.5.0
+[1.4.1]: https://github.com/devsolux/engineer/compare/v1.4.0...v1.4.1
+[1.4.0]: https://github.com/devsolux/engineer/compare/v1.3.1...v1.4.0
+[1.3.1]: https://github.com/devsolux/engineer/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/devsolux/engineer/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/devsolux/engineer/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/devsolux/engineer/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/devsolux/engineer/releases/tag/v1.0.0
